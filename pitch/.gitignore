@@ -1,0 +1,4 @@
+photos/
+out/*
+!out/oh-my-bruder-pitch.mp4
+__pycache__/
