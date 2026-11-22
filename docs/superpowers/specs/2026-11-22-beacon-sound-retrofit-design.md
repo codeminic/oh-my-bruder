@@ -1,6 +1,6 @@
 # Beacon Light & Sound Retrofit — Build Design
 
-Date: 2026-11-22 · Status: draft for approval · Builds on [goal.md](../../../goal.md) (requirements) and the pitch video in `pitch/`.
+Date: 2026-11-22 · Status: approved · Builds on [goal.md](../../../goal.md) (requirements) and the pitch video in `pitch/`.
 
 Items marked **(call)** are decisions made while writing this spec, not ones explicitly made by the owner. Challenge them freely.
 
@@ -127,7 +127,11 @@ The pitch video (`pitch/out/oh-my-bruder-pitch.mp4`) shows the target experience
   - The low-voltage cutoff and fuel-gauge curve are **firmware config** (NiMH 3S: warn at 3.3 V, hard cut at 3.0 V, i.e. 1.0 V/cell).
   - A future LiFePO4 option is a new battery board carrying a LiFePO4 charger (3.6 V CV), 1S LiFePO4 protection and USB-C. The main board does not change.
 - **Battery sense:** a divider on **VBAT**, switched by a FET on its low side, so it draws nothing in sleep. It's read on wake and every 60 s while awake. (3V3_SW is regulated and can't be used for this.)
-- **Storage switch (call):** a small slide switch **inside** the screw-locked battery compartment that disconnects the battery, for transport and long-term storage. The child never sees it.
+- **Off switch (owner decision):** a full power cut, always accessible without tools. A slide switch in the battery line, mounted in the **printed battery cover** and operated from outside.
+  - It disconnects the battery from everything, so the toy draws 0 µA. It's for transport, quiet time and storage.
+  - **Toddler-proof (call):** the actuator sits recessed below the cover surface and is stiff, so it needs a pen tip or fingernail. It's on the underside only, captive in the cover, with nothing that can come off.
+  - The switch is wired to the battery board, so the cover gets a short, strain-relieved lead or spring contacts. It must survive the cover being opened for battery swaps.
+  - Firmware needs nothing special: switching back on is a normal cold boot into AWAKE, with a short beacon sweep as a "hello".
 - **Switched rail 3V3_SW:** a load switch with true disconnect (TPS22918 class) feeds the LEDs, amp and hall sensors. Addressable LEDs leak about 0.5–1 mA each when dark, so they **must** be fully unpowered in sleep.
 
 ### 4.2 Sleep budget (target ≤ 50 µA total, measured in v0)
@@ -255,7 +259,7 @@ On 2000 mAh LSD NiMH this works out to years. Self-discharge dominates.
   - interior light diffuser
   - speaker cup
   - main-module carrier, clamping or screwing into existing bosses
-  - battery compartment with a screw-locked cover (one hidden screw)
+  - battery compartment with a screw-locked cover (one hidden screw) carrying the recessed off switch
   - hall-sensor bracket
   - wheel-hub magnet insert
 - **Wiring:**
