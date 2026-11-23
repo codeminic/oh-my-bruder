@@ -305,3 +305,72 @@ TEST(Beacon, ModeSurvivesTimeWrap) {
   EXPECT_EQ(b.mode(0x000002E7u), BeaconMode::Pulse);   // 0xFFFFFF00 + 999 wraps to 0x2E7
   EXPECT_EQ(b.mode(0x000002E8u), BeaconMode::Rotate);
 }
+
+namespace {
+// FadeOut at t=1000 with the interior on, a request at t=1500, cancel at t=2000.
+Rgb cancel_fade_with_request(bool request_on, bool request_before_cancel) {
+  auto b = make();
+  b.set_interior(true, 0);
+  b.set_mode(BeaconMode::Rotate, 0);
+  b.set_mode(BeaconMode::FadeOut, 1000);
+  if (request_before_cancel) b.set_interior(request_on, 1500);
+  b.set_mode(BeaconMode::Rotate, 2000);
+  if (!request_before_cancel) b.set_interior(request_on, 2000);
+  EXPECT_EQ(b.mode(2000), BeaconMode::Rotate);
+  Rgb px[kNumPixels];
+  b.render(2600, px);  // > 500 ms after the last request
+  EXPECT_EQ(b.mode(2600), BeaconMode::Rotate);
+  return px[6];
+}
+}  // namespace
+
+TEST(Beacon, InteriorOffRequestDuringFadeSurvivesCancelInEitherOrder) {
+  for (bool before : {true, false}) {
+    Rgb i = cancel_fade_with_request(false, before);
+    EXPECT_EQ(i.r, 0) << before;
+    EXPECT_EQ(i.g, 0);
+    EXPECT_EQ(i.b, 0);
+  }
+}
+
+TEST(Beacon, InteriorOnRequestDuringFadeSurvivesCancelInEitherOrder) {
+  for (bool before : {true, false}) {
+    auto b = make();
+    b.set_mode(BeaconMode::Rotate, 0);
+    b.set_mode(BeaconMode::FadeOut, 1000);
+    if (before) b.set_interior(true, 1500);
+    b.set_mode(BeaconMode::Rotate, 2000);
+    if (!before) b.set_interior(true, 2000);
+    Rgb px[kNumPixels];
+    b.render(2600, px);
+    EXPECT_EQ(b.mode(2600), BeaconMode::Rotate);
+    EXPECT_EQ(px[6].r, 25) << before;
+    EXPECT_EQ(px[6].g, 14);
+    EXPECT_EQ(px[6].b, 4);
+  }
+}
+
+TEST(Beacon, InteriorRequestDuringFadeIsInvisibleUntilCancelled) {
+  auto b = make();
+  b.set_mode(BeaconMode::Rotate, 0);
+  b.set_mode(BeaconMode::FadeOut, 1000);
+  b.set_interior(true, 1200);
+  Rgb px[kNumPixels];
+  b.render(1800, px);
+  EXPECT_EQ(px[6].r, 0);
+}
+
+TEST(Beacon, FadeWithInteriorRequestsStillEndsAllOff) {
+  auto b = make();
+  b.set_interior(true, 0);
+  b.set_mode(BeaconMode::Rotate, 0);
+  b.set_mode(BeaconMode::FadeOut, 1000);
+  b.set_interior(false, 1200);
+  b.set_interior(true, 1800);
+  Rgb px[kNumPixels];
+  b.render(3000, px);
+  EXPECT_EQ(b.mode(3000), BeaconMode::Off);
+  for (const Rgb& p : px) EXPECT_TRUE(p.r == 0 && p.g == 0 && p.b == 0);
+  b.render(9000, px);
+  for (const Rgb& p : px) EXPECT_TRUE(p.r == 0 && p.g == 0 && p.b == 0);
+}

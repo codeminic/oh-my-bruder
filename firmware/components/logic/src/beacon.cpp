@@ -73,7 +73,6 @@ void BeaconRenderer::set_mode(BeaconMode m, uint32_t now_ms) {
 
 void BeaconRenderer::set_interior(bool on, uint32_t now_ms) {
   settle(now_ms);
-  if (mode_ == BeaconMode::FadeOut) return;
   const double target = on ? 1.0 : 0.0;
   if (target == interior_to_) return;
   interior_from_ = interior_level(now_ms);
