@@ -7,6 +7,9 @@ namespace logic {
 namespace {
 constexpr uint32_t kEngineStartMs = 1200;  // EngineStart clip length (Ruling R3)
 constexpr uint32_t kEngineOffMs = 4000;
+// Drive is left only after the speed has stayed below the threshold this long.
+// MotionTracker reads 0 for up to 250 ms between sparse steps, so this must exceed that.
+constexpr uint32_t kDriveDwellMs = 300;
 constexpr uint32_t kSirenMs = 3000;
 constexpr uint32_t kIdleTimeoutMs = 90000;
 constexpr uint32_t kFadeMs = 2000;
@@ -165,8 +168,12 @@ void ToyController::update_engine(uint32_t now_ms) {
       if (!elapsed(now_ms, engine_start_ms_, kEngineStartMs)) return;
       engine_ref_ms_ = engine_start_ms_ + kEngineStartMs;
       if (have_motion_) engine_ref_ms_ = later(engine_ref_ms_, seen_motion_ms_);
-      pending_.loop = wanted_loop();
-      engine_ = pending_.loop == LoopCmd::Drive ? Engine::Drive : Engine::Idle;
+      if (wanted_loop() == LoopCmd::Drive) {
+        enter_drive();
+      } else {
+        pending_.loop = LoopCmd::Idle;
+        engine_ = Engine::Idle;
+      }
       return;
     case Engine::Idle:
     case Engine::Drive: {
@@ -176,15 +183,27 @@ void ToyController::update_engine(uint32_t now_ms) {
         engine_ = Engine::Stopped;
         return;
       }
-      const LoopCmd want = wanted_loop();
-      const Engine next = want == LoopCmd::Drive ? Engine::Drive : Engine::Idle;
-      if (next != engine_) {
-        pending_.loop = want;
-        engine_ = next;
+      const bool want_drive = wanted_loop() == LoopCmd::Drive;
+      if (engine_ == Engine::Idle) {
+        if (want_drive) enter_drive();
+      } else if (want_drive) {
+        low_pending_ = false;
+      } else if (!low_pending_) {
+        low_pending_ = true;
+        low_since_ms_ = now_ms;
+      } else if (elapsed(now_ms, low_since_ms_, kDriveDwellMs)) {
+        pending_.loop = LoopCmd::Idle;
+        engine_ = Engine::Idle;
       }
       return;
     }
   }
+}
+
+void ToyController::enter_drive() {
+  pending_.loop = LoopCmd::Drive;
+  engine_ = Engine::Drive;
+  low_pending_ = false;
 }
 
 void ToyController::start_fade(uint32_t now_ms) {

@@ -43,6 +43,7 @@ class ToyController {
   void emit_oneshot(SoundId s, bool repeat = false);
   void start_engine(uint32_t now_ms);
   void update_engine(uint32_t now_ms);
+  void enter_drive();
   LoopCmd wanted_loop() const;
   void start_fade(uint32_t now_ms);
   void cancel_fade();
@@ -68,6 +69,8 @@ class ToyController {
   Engine engine_ = Engine::Stopped;
   uint32_t engine_start_ms_ = 0;
   uint32_t engine_ref_ms_ = 0;    // later of last motion and the start hand-off
+  bool low_pending_ = false;      // in Drive, speed below threshold since low_since_ms_
+  uint32_t low_since_ms_ = 0;
 };
 
 }  // namespace logic

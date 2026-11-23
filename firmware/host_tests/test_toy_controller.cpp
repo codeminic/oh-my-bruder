@@ -13,6 +13,7 @@ using logic::Commands;
 using logic::Direction;
 using logic::LoopCmd;
 using logic::MotionState;
+using logic::MotionTracker;
 using logic::Settings;
 using logic::SoundId;
 using logic::ToyController;
@@ -220,7 +221,7 @@ TEST(ToyController, EngineStops4sAfterLastMotion) {
     return t < 3000 ? moving(Direction::Forward, 10, t) : stopped(2990);
   });
   EXPECT_EQ(first(ticks, loop_is(LoopCmd::Drive)), 1210u);
-  EXPECT_EQ(first(ticks, loop_is(LoopCmd::Idle)), 3000u);  // below threshold once stopped
+  EXPECT_EQ(first(ticks, loop_is(LoopCmd::Idle)), 3300u);  // below threshold for the 300 ms dwell
   EXPECT_EQ(first(ticks, loop_is(LoopCmd::Stop)), 6990u);
 }
 
@@ -378,4 +379,22 @@ TEST(ToyController, WheelMotionDuringFadeCancelsIt) {
   EXPECT_FALSE(first(ticks, sleeps));
   EXPECT_EQ(first(ticks, sound(SoundId::EngineStart)), 91000u);
   EXPECT_EQ(c.state(), ToyState::Awake);
+}
+
+TEST(ToyController, SlowPushWithRealTrackerDoesNotChatterLoop) {
+  // MotionTracker quantises speed to 4 steps/s and reads 0 between sparse steps,
+  // so a slow push swings across the 4.0 threshold; the loop must not restart.
+  auto c = awake();
+  MotionTracker mt;
+  std::vector<Tick> slow, fast;
+  for (uint32_t t = 10; t < 20000; t += 10) {
+    const uint32_t period = t < 10000 ? 330 : 170;  // ~3 steps/s, then ~6 steps/s
+    if (t % period == 0) mt.on_step(1, t);
+    c.on_motion(mt.state(t), t);
+    (t < 10000 ? slow : fast).push_back({t, c.tick(t)});
+  }
+  EXPECT_EQ(first(slow, sound(SoundId::EngineStart)).has_value(), true);
+  EXPECT_LE(count(slow, any_loop), 1);
+  EXPECT_LE(count(fast, any_loop), 1);
+  for (const auto& k : slow) EXPECT_GE(k.c.drive_rate, 1.0f) << k.t;  // continuous, clamped at 1.0
 }
