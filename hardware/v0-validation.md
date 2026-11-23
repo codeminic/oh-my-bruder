@@ -28,13 +28,14 @@ the amp on, and renders the beacon every 20 ms. `help` lists the commands.
 - Expected: `vbat=3600mV` ±60 mV (3540–3660).
 - Result:
 
-### V9-1b Divider node with the sense FET off — PENDING-BENCH
-Added by the Task 9 implementer, not in the plan.
-- Setup: bench supply at 4.20 V. Do not run `vbat` (the FET stays off).
-- Measure: voltage on GPIO6, and the current through the top 100 kΩ.
-- Expected: note the values. Above about 3.6 V the pin's clamp diode conducts;
-  if the current matters for the 50 µA sleep budget, move the switch to the
-  high side or add a series resistor before v1.
+### V9-1b Battery sense off — PENDING-BENCH
+Added by the Task 9 implementer, not in the plan. Checks the high-side switch
+(ruling R11).
+- Setup: bench supply at 4.20 V. Do not run `vbat`, so VBAT_SENSE_EN stays low.
+- Measure: the voltage on GPIO6, and the current into the divider (meter in
+  series with the P-FET source, or the drop across the top 100 kΩ).
+- Expected: GPIO6 at about 0 V, and the divider drawing about 0 µA (leakage only).
+- Then: run `vbat` and check it still reads 4200 mV ±60 mV.
 - Result:
 
 ### V9-2 Beacon rotate — PENDING-BENCH

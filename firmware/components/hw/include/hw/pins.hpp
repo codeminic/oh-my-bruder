@@ -15,7 +15,7 @@ constexpr gpio_num_t kI2cScl = GPIO_NUM_9;
 constexpr gpio_num_t kHallA = GPIO_NUM_15;     // DRV5013 open-drain, 10k pull-up to 3V3_SW
 constexpr gpio_num_t kHallB = GPIO_NUM_16;
 constexpr gpio_num_t kRailEn = GPIO_NUM_17;    // load switch enable, high = on
-constexpr gpio_num_t kVbatSenseEn = GPIO_NUM_18;  // low-side divider FET, high = on
+constexpr gpio_num_t kVbatSenseEn = GPIO_NUM_18;  // high-side divider switch, high = on
 constexpr gpio_num_t kLedData = GPIO_NUM_21;   // SK6812 chain: 6 ring, then 1 interior
 constexpr gpio_num_t kI2sBclk = GPIO_NUM_39;   // MAX98357A
 constexpr gpio_num_t kI2sWs = GPIO_NUM_40;

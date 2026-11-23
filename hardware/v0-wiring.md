@@ -10,8 +10,20 @@ in code: `firmware/components/hw/include/hw/pins.hpp`.
                      │                                                   ├── LIS2DW12 VDD
                      │                                                   └── load switch VIN
                      │                                       load switch VOUT ── 3V3_SW
-                     └── 100k ──●── 100k ── N-FET drain; source ── GND
-                                └── GPIO6 (VBAT_ADC)          gate ── GPIO18
+                     │
+                     └── battery sense (below)
+
+Battery sense, switched on the high side (ruling R11):
+
+  VBAT ──┬──────────── P-FET source
+         └── 100k ──┬─ P-FET gate          (pull-up: P-FET off by default)
+                    └─ N-FET drain
+                       N-FET source ── GND
+                       N-FET gate ──┬── GPIO18 (VBAT_SENSE_EN, high = on)
+                                    └── 100k ── GND
+  P-FET drain ── 100k ──●── 100k ── GND
+                        ├── GPIO6 (VBAT_ADC)
+                        └── ≤ 4.7 nF ── GND   (optional)
 ```
 
 - Power the devkit through its **3V3 pin** from the buck-boost, not through USB
@@ -20,14 +32,24 @@ in code: `firmware/components/hw/include/hw/pins.hpp`.
 - **Load switch** (TPS22918 class, true disconnect): VIN = always-on 3V3,
   ON = GPIO17 (RAIL_EN, high = on), VOUT = 3V3_SW. Fit a 100 kΩ pull-down on ON
   unless the breakout has one, so the rail stays off through reset and boot.
-- **Battery divider:** 100 kΩ / 100 kΩ from VBAT, ratio 2.0
-  (`Settings::vbat_divider_ratio`). The low side goes through an N-FET
-  (2N7002 / AO3400 class) whose gate is GPIO18 (VBAT_SENSE_EN, high = on). Fit
-  a 100 kΩ gate pull-down so the divider is off through reset. GPIO6 is
-  ADC1_CH5, read at 12 dB attenuation.
-  - **Check on the bench:** with the FET off, GPIO6 is pulled to VBAT through
-    the top 100 kΩ. Above about 3.6 V that drives a few µA into the pin's clamp
-    diode. See the note in `v0-validation.md` (V9-1b).
+- **Battery divider, switched on the high side (ruling R11):** 100 kΩ / 100 kΩ
+  from VBAT to GND, ratio 2.0 (`Settings::vbat_divider_ratio`), mid-point to
+  GPIO6 (ADC1_CH5, read at 12 dB attenuation). With the switch off, GPIO6 is
+  tied to GND through the bottom 100 kΩ, so it never sees VBAT and the divider
+  draws nothing.
+  - **P-FET** in series with the top resistor: source at VBAT, drain to the top
+    100 kΩ, 100 kΩ pull-up from gate to VBAT (off by default). It must turn on
+    fully at the 3.0 V hard cut, so pick |Vgs(th)| well below 3.0 V
+    (AO3401 / DMG2305 class).
+  - **N-FET** (2N7002 class) pulls the P-FET gate low: drain to the P-FET gate,
+    source to GND, gate to GPIO18 (VBAT_SENSE_EN). It stays active high, so
+    high = divider on and the firmware doesn't change. Fit a 100 kΩ gate
+    pull-down so the divider is off through reset and boot.
+  - **Node capacitor (optional):** the divider's source impedance is 50 kΩ, and
+    the firmware waits 2 ms after switching on. A cap at the node has to settle
+    inside that, so keep it at **4.7 nF or less** (τ ≈ 0.24 ms, more than 8τ in
+    2 ms). 100 nF would give τ = 5 ms and read about 1/3 low after 2 ms.
+  - **Bench check:** `v0-validation.md` V9-1b.
 
 ## Signals
 
@@ -43,7 +65,7 @@ in code: `firmware/components/hw/include/hw/pins.hpp`.
 | HALL_A | 15 | DRV5013 #1 OUT | 3V3_SW | open-drain, **10 kΩ pull-up to 3V3_SW** |
 | HALL_B | 16 | DRV5013 #2 OUT | 3V3_SW | open-drain, **10 kΩ pull-up to 3V3_SW** |
 | RAIL_EN | 17 | load switch ON | 3V3 | high = 3V3_SW on |
-| VBAT_SENSE_EN | 18 | divider N-FET gate | – | high = divider on |
+| VBAT_SENSE_EN | 18 | N-FET gate (drives the high-side P-FET) | – | high = divider on |
 | LED_DATA | 21 | SK6812 ring DIN | 3V3_SW | 330 Ω series resistor at the devkit end |
 | I2S_BCLK | 39 | MAX98357A BCLK | 3V3_SW | |
 | I2S_WS | 40 | MAX98357A LRC | 3V3_SW | |
