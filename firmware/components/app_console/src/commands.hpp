@@ -11,7 +11,7 @@ using CommandFn = int (*)(int argc, char** argv);
 void add_command(const char* name, const char* hint, const char* help, CommandFn fn);
 const Context& ctx();
 
-void register_power_commands();  // vbat, rail
+void register_power_commands();  // vbat, rail, stay
 void register_led_commands();    // led, interior
 void register_audio_commands();  // play, loop
 void register_touch_commands();  // touch raw, touch thr, twake

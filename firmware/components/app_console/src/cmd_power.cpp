@@ -29,11 +29,31 @@ int cmd_rail(int argc, char** argv) {
   return 0;
 }
 
+int cmd_stay(int argc, char** argv) {
+  if (argc == 2 && strcmp(argv[1], "on") == 0) {
+    ctx().keep_awake->store(true);
+  } else if (argc == 2 && strcmp(argv[1], "off") == 0) {
+    ctx().keep_awake->store(false);
+  } else if (argc != 1) {
+    printf("usage: stay [on|off]\n");
+    return 1;
+  }
+  const bool on = ctx().keep_awake->load();
+  printf("stay=%s (%s)\n", on ? "on" : "off",
+         on ? "no idle fade or sleep until `stay off` or reset"
+            : "fades and sleeps after 90 s without a tap or wheel motion");
+  return 0;
+}
+
 }  // namespace
 
 void register_power_commands() {
   add_command("vbat", nullptr, "Read the battery voltage", cmd_vbat);
   add_command("rail", "on|off", "Switch 3V3_SW (and the amp) on or off", cmd_rail);
+  add_command("stay", "[on|off]",
+              "Bench keep-awake (RAM only, off after reset): on stops the 90 s idle fade and "
+              "sleep; a battery cut still sleeps",
+              cmd_stay);
 }
 
 }  // namespace app_console

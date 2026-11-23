@@ -207,3 +207,15 @@ TEST(TruckLoop, IdleNinetySecondsFadesThenSleeps) {
   EXPECT_TRUE(faded);
   EXPECT_TRUE(slept);
 }
+
+TEST(TruckLoop, KeepAwakeIsForwardedToTheController) {
+  TruckLoop loop{Settings{}};
+  loop.boot(boot_in(), 0);
+  loop.set_keep_awake(true);
+  for (uint32_t t = 0; t <= 300000; t += 10) {
+    const Commands c = loop.tick(idle_in(), t);
+    ASSERT_FALSE(c.sleep) << t;
+    ASSERT_NE(c.beacon, BeaconMode::FadeOut) << t;
+  }
+  EXPECT_EQ(loop.state(), ToyState::Awake);
+}

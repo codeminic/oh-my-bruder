@@ -20,10 +20,15 @@ The console prompt is `truck>`. `help` lists the commands.
 From Task 11 on, the firmware runs the toy: after boot it wakes (3V3_SW and
 amp on, beacon rotating, interior light on), and after 90 s with no tap and no
 wheel motion it fades out and goes to deep sleep, which also drops the USB
-console. For the Task 9 and 10 console checks, keep it awake by tapping a pad
-or pushing the wheels at least every 80 s, or nudge it awake again and reopen
-`idf.py monitor`. The console `hall` command takes the wheel edges away from
-the main loop while it runs, so the toy sees no wheel motion then.
+console.
+
+**Run `stay on` first** for every console check (all of Task 9 and 10, and
+the Task 11 entries that say so). It keeps the toy awake with no idle fade or
+sleep until `stay off` or a reset (RAM only; a battery cut still sleeps).
+`stay` alone prints the state. If the board did fall asleep, nudge it awake
+and reopen `idf.py monitor`; to reflash a sleeping board, hold BOOT and press
+RESET. The console `hall` command takes the wheel edges away from the main
+loop while it runs, so the toy sees no wheel motion then.
 
 ---
 
@@ -65,7 +70,8 @@ Added by the Task 9 implementer, not in the plan. Checks the high-side switch
 
 ### V9-5 SK6812 at 3.3 V (spec risk 5) — PENDING-BENCH
 - Setup: 3V3_SW at 3.3 V (check with a meter on the ring's VDD).
-- Commands: `led rotate`, `led flash`, `led dim`, `interior on`, a few minutes each.
+- Commands: `stay on` (otherwise the idle fade overrides the mode after 90 s),
+  then `led rotate`, `led flash`, `led dim`, `interior on`, a few minutes each.
 - Expected: amber beacon and warm-white interior with the right hue, no
   flicker, wrong colours or dropped pixels.
 - Result (colour):
@@ -165,7 +171,9 @@ Added by the Task 10 implementer, not in the plan.
 
 ### V10-6 Hall forward — PENDING-BENCH
 - Setup: magnet and both DRV5013s fitted at the wheel, rail on.
-- Command: `hall` (any key stops it); push the truck forward 20 times.
+- Command: `stay on`, then `hall` (any key stops it); push the truck forward
+  20 times. (`hall` takes the edges from the main loop, so without `stay on`
+  the toy would see no motion and sleep after 90 s.)
 - Expected: each push reports `dir=Forward`, `reversing=0`, `overflows=0`,
   and `steps_per_s` is higher for faster pushes. If it reports Backward,
   record it: `Settings::hall_invert` must be true (a rebuild for now; NVS in
@@ -173,8 +181,8 @@ Added by the Task 10 implementer, not in the plan.
 - Result:
 
 ### V10-7 Hall backward and reversing — PENDING-BENCH
-- Command: `hall`; push the truck backward 20 times, each push longer than
-  0.5 s.
+- Command: `stay on`, then `hall`; push the truck backward 20 times, each
+  push longer than 0.5 s.
 - Expected: `dir=Backward`, and `reversing=1` from about 0.3 s into each push
   until about 0.5 s after it ends. `overflows=0`.
 - Result:
@@ -202,9 +210,13 @@ Boot log check for all of these: `settings: thr .../.../..., touch wake off|on,
 hall fitted`, then `truck: wake reason N, vbat NNNN mV` (0 = cold boot,
 1 = motion, 2 = touch).
 
+Most V11 entries test the idle timeout and sleep itself, so they need
+`stay off` (the default after a reset). Entries that need the toy kept awake
+say `stay on`.
+
 ### V11-1 Play-through (plan Task 11 step 1) — PENDING-BENCH
-- Setup: full harness, hall sensors fitted, bench supply at 3.60 V, truck
-  asleep (let it time out once first).
+- Setup: full harness, hall sensors fitted, bench supply at 3.60 V, `stay off`,
+  truck asleep (let it time out once first).
 - Action, in order: nudge the truck; tap the roof; tap back-left; wait 2 s;
   tap back-right; push forward slowly then faster; roll it backwards for
   more than 1 s; leave it untouched for 90 s; then nudge it again.
@@ -269,10 +281,10 @@ Added by the Task 11 implementer, not in the plan.
 
 ### V11-7 Battery drop while awake — PENDING-BENCH
 Added by the Task 11 implementer, not in the plan.
-- Setup: truck awake at 3.60 V; keep it awake by tapping.
-- Action: lower the supply to 2.95 V and keep tapping for 4 minutes.
+- Setup: truck awake at 3.60 V; `stay on`.
+- Action: lower the supply to 2.95 V and wait 4 minutes without touching it.
 - Expected: it goes to sleep after the third 60 s reading below 3000 mV
-  (between about 2 and 3 minutes after the drop). Running `vbat` on the
+  (between about 2 and 3 minutes after the drop), even with `stay on`. Running `vbat` on the
   console in the meantime always prints a value and never hangs.
 - Result:
 
@@ -306,5 +318,15 @@ Added by the Task 11 implementer, not in the plan.
 - Expected: forward push starts the engine; backward roll starts the beeper.
   Direction comes from AccelDirection (the first x impulse); expect it to be
   coarser than with the hall sensors.
+- Result:
+
+### V11-12 Bench keep-awake — PENDING-BENCH
+Added in Task 11 fix round 1.
+- Command: `stay on`, then `led flash`; leave the truck untouched for 5 minutes.
+- Expected: `stay=on (...)` printed; the beacon keeps fast-flashing, no
+  fade-out, no sleep, console stays up.
+- Then: `stay off` (prints `stay=off (...)`), leave it untouched.
+- Expected: fade-out about 90 s after `stay off`, then sleep.
+- Then: after a nudge wakes it, `stay` prints `stay=off` (RAM only).
 - Result:
 

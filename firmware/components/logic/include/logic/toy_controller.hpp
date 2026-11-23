@@ -35,6 +35,12 @@ class ToyController {
   void on_pickup(uint32_t now_ms);
   void on_battery(BatteryLevel b, uint32_t now_ms);
   Commands tick(uint32_t now_ms);                          // drains pending commands
+  // Bench aid (console `stay on|off`, RAM only). While on, every Awake tick
+  // counts as activity and disarms the touch-wake guard, so the 90 s fade never
+  // starts; a fade already running is cancelled. Turning it off restarts the
+  // 90 s timeout from the last tick. Battery Cut and the LowBattery 5 s sleep
+  // are not affected.
+  void set_keep_awake(bool on) { keep_awake_ = on; }
   ToyState state() const;
 
  private:
@@ -53,6 +59,7 @@ class ToyController {
   float drive_threshold_hz_;
   ToyState state_ = ToyState::Asleep;
   Commands pending_;
+  bool keep_awake_ = false;
 
   uint32_t wake_ms_ = 0;
   uint32_t activity_ms_ = 0;  // latest of wake, last tap, last_motion_ms (90 s timer)

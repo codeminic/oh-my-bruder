@@ -398,3 +398,65 @@ TEST(ToyController, SlowPushWithRealTrackerDoesNotChatterLoop) {
   EXPECT_LE(count(fast, any_loop), 1);
   for (const auto& k : slow) EXPECT_GE(k.c.drive_rate, 1.0f) << k.t;  // continuous, clamped at 1.0
 }
+
+// ---- Bench keep-awake (console `stay on|off`) ----
+
+TEST(ToyController, KeepAwakeSuppressesFadeAndSleepFor600s) {
+  auto c = awake();
+  c.set_keep_awake(true);
+  auto ticks = run(c, 10, 600010);
+  EXPECT_FALSE(first(ticks, beacon_is(BeaconMode::FadeOut)).has_value());
+  EXPECT_FALSE(first(ticks, sleeps).has_value());
+  for (uint32_t t : {90000u, 300000u, 600000u}) {
+    ASSERT_NE(at(ticks, t), nullptr);
+    EXPECT_FALSE(at(ticks, t)->beacon.has_value()) << t;
+  }
+  EXPECT_EQ(c.state(), ToyState::Awake);
+}
+
+TEST(ToyController, KeepAwakeOffRestoresThe90sTimeoutFromThatMoment) {
+  auto c = awake();
+  c.set_keep_awake(true);
+  run(c, 10, 300000);
+  c.set_keep_awake(false);
+  auto ticks = run(c, 300000, 400000);
+  // Last keep-awake tick was 299990: fade 90 s after that, not earlier.
+  EXPECT_EQ(first(ticks, beacon_is(BeaconMode::FadeOut)), std::optional<uint32_t>(389990));
+  EXPECT_EQ(first(ticks, sleeps), std::optional<uint32_t>(391990));
+}
+
+TEST(ToyController, KeepAwakeDisarmsTheTouchWakeGuard) {
+  auto c = awake(WakeReason::Touch);  // would fade at 10 s
+  c.set_keep_awake(true);
+  auto ticks = run(c, 10, 30000);
+  EXPECT_FALSE(first(ticks, beacon_is(BeaconMode::FadeOut)).has_value());
+}
+
+TEST(ToyController, KeepAwakeDuringFadeCancelsIt) {
+  auto c = awake();
+  run(c, 10, 91000);
+  ASSERT_EQ(c.state(), ToyState::FadingOut);
+  c.set_keep_awake(true);
+  const Commands k = c.tick(91000);
+  EXPECT_EQ(k.beacon, BeaconMode::Rotate);
+  EXPECT_EQ(c.state(), ToyState::Awake);
+  auto after = run(c, 91010, 300000);
+  EXPECT_FALSE(first(after, sleeps).has_value());
+}
+
+TEST(ToyController, BatteryCutStillSleepsWithKeepAwake) {
+  auto c = awake();
+  c.set_keep_awake(true);
+  run(c, 10, 1000);
+  c.on_battery(BatteryLevel::Cut, 1000);
+  EXPECT_TRUE(c.tick(1000).sleep);
+  EXPECT_EQ(c.state(), ToyState::Asleep);
+}
+
+TEST(ToyController, TapsStillWorkWithKeepAwake) {
+  auto c = awake();
+  c.set_keep_awake(true);
+  run(c, 10, 200000);
+  c.on_tap(Zone::Roof, 200000);
+  EXPECT_EQ(c.tick(200000).oneshot, SoundId::Horn);
+}

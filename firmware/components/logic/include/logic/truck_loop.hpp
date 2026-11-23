@@ -51,6 +51,7 @@ class TruckLoop {
   Commands tick(const TickInputs& in, uint32_t now_ms);
 
   ToyState state() const { return ctrl_.state(); }
+  void set_keep_awake(bool on) { ctrl_.set_keep_awake(on); }  // see ToyController
 
  private:
   bool hall_fitted_;

@@ -109,9 +109,18 @@ Commands ToyController::tick(uint32_t now_ms) {
       if (elapsed(now_ms, wake_ms_, kLowBatterySleepMs)) go_to_sleep();
       break;
     case ToyState::FadingOut:
-      if (elapsed(now_ms, fade_ms_, kFadeMs)) go_to_sleep();
+      if (keep_awake_) {
+        cancel_fade();
+        note_activity(now_ms);
+      } else if (elapsed(now_ms, fade_ms_, kFadeMs)) {
+        go_to_sleep();
+      }
       break;
     case ToyState::Awake:
+      if (keep_awake_) {
+        note_activity(now_ms);
+        guard_armed_ = false;
+      }
       update_engine(now_ms);
       if (siren_pending_ && elapsed(now_ms, siren_ms_, kSirenMs)) {
         siren_pending_ = false;

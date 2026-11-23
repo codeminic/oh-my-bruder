@@ -1,3 +1,5 @@
+#include <atomic>
+
 #include "app_console/app_console.hpp"
 #include "app_settings/app_settings.hpp"
 #include "esp_log.h"
@@ -102,6 +104,7 @@ void read_touch(uint32_t out[logic::kNumZones]) {
 // Statics: they outlive app_main's loop and the console uses them.
 logic::Settings s_settings;
 logic::Mixer s_mixer;
+std::atomic<bool> s_keep_awake{false};  // console `stay`, RAM only
 
 }  // namespace
 
@@ -140,7 +143,7 @@ extern "C" void app_main(void) {
     loop.boot(in, hw::now_ms());
   }
 
-  app_console::start({&s_mixer, &beacon, beacon_mutex, &s_settings});
+  app_console::start({&s_mixer, &beacon, beacon_mutex, &s_settings, &s_keep_awake});
 
   bool hall_ready = false;
   logic::Rgb px[logic::kNumPixels];
@@ -157,6 +160,7 @@ extern "C" void app_main(void) {
     in.accel = hw::accel_read();
     if (loop.battery_due(now)) in.vbat_mv = hw::read_vbat_mv(s_settings.vbat_divider_ratio);
 
+    loop.set_keep_awake(s_keep_awake.load());
     const logic::Commands c = loop.tick(in, now);
 
     if (c.rails_on) {
