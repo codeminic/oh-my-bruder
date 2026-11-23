@@ -3,3 +3,6 @@ host_tests/build/
 sdkconfig
 sdkconfig.old
 managed_components/
+tools/.venv/
+__pycache__/
+.pytest_cache/

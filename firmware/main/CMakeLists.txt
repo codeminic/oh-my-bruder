@@ -1,1 +1,1 @@
-idf_component_register(SRCS "main.cpp" REQUIRES logic)
+idf_component_register(SRCS "main.cpp" REQUIRES logic sounds)
