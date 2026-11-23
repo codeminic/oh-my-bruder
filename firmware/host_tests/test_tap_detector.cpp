@@ -70,24 +70,24 @@ TEST(TapDetector, BelowThresholdIsNotATouch) {
 TEST(TapDetector, ExactlyAtMinAndMaxBoundaries) {
   {
     auto d = make();
-    feed(d, 0, 40, 10400);
+    EXPECT_EQ(feed(d, 0, 40, 10400), 0);
     EXPECT_TRUE(d.update(40, 10000));
   }
   {
     auto d = make();
-    feed(d, 0, 1500, 10400);
+    EXPECT_EQ(feed(d, 0, 1500, 10400), 0);
     EXPECT_TRUE(d.update(1500, 10000));
   }
   {
     auto d = make();
-    feed(d, 0, 1510, 10400);
+    EXPECT_EQ(feed(d, 0, 1510, 10400), 0);
     EXPECT_FALSE(d.update(1510, 10000));
   }
 }
 
 TEST(TapDetector, SurvivesMillisWraparound) {
   auto d = make();
-  const uint32_t t0 = 0xFFFFFF00u;
+  const uint32_t t0 = 0xFFFFFFC0u;
   EXPECT_EQ(feed(d, t0, t0 + 100, 10400), 0);
   EXPECT_TRUE(d.update(t0 + 100, 10000));
 }
