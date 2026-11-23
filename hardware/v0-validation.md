@@ -63,7 +63,11 @@ loop while it runs, so the toy sees no wheel motion then.
 ### V9-1b Battery sense off — PENDING-BENCH
 Added by the Task 9 implementer, not in the plan. Checks the high-side switch
 (ruling R11).
-- Setup: bench supply at 4.20 V. Do not run `vbat`, so VBAT_SENSE_EN stays low.
+- Setup: bench supply at 4.20 V. The firmware pulses VBAT_SENSE_EN high for
+  about 2 ms at boot and every 60 s while awake, so measure either with the
+  truck asleep (VBAT_SENSE_EN held low in deep sleep), or awake with `stay on`
+  between pulses (read GPIO6 on a scope or a fast meter, and ignore the 2 ms
+  pulse each minute).
 - Measure: the voltage on GPIO6, and the current into the divider (meter in
   series with the P-FET source, or the drop across the top 100 kΩ).
 - Expected: GPIO6 at about 0 V, and the divider drawing about 0 µA (leakage only).
@@ -451,5 +455,5 @@ Tick each when decided and write the answer next to it.
 - [ ] Final `kMaxBeaconBrightness` (V12-3):
 - [ ] T2/T3 crosstalk result (V10-3): separate zones OK, or merged back-wall zone (spec §4.3)?
 - [ ] Battery-sense high-side switch per R11 (V9-1b): confirmed, and any part change for v1:
-- [ ] Whether T2 and T4 (back-left, back-right) can scan in deep sleep, or only T1 (spec §4.3 and global constraints allow only T1 as a wake source):
+- [ ] Whether T2 and T3 (back-left, back-right; pads TOUCH2/TOUCH4) can scan in deep sleep, or only T1 (spec §4.3 and global constraints allow only T1 as a wake source; the firmware now deletes TOUCH2/TOUCH4 before sleep, confirm with V11-3):
 - [ ] Whether ext0 (ACCEL_INT) should move to ext1 to meet the sleep budget (V11-2, V11-3):

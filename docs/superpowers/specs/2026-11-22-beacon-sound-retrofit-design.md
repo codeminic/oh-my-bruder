@@ -126,7 +126,7 @@ The pitch video (`pitch/out/oh-my-bruder-pitch.mp4`) shows the target experience
 - **Chemistry lives outside the main board.**
   - The low-voltage cutoff and fuel-gauge curve are **firmware config** (NiMH 3S: warn at 3.3 V, hard cut at 3.0 V, i.e. 1.0 V/cell).
   - A future LiFePO4 option is a new battery board carrying a LiFePO4 charger (3.6 V CV), 1S LiFePO4 protection and USB-C. The main board does not change.
-- **Battery sense:** a divider on **VBAT**, switched by a FET on its low side, so it draws nothing in sleep. It's read on wake and every 60 s while awake. (3V3_SW is regulated and can't be used for this.)
+- **Battery sense:** a divider on **VBAT**, switched on its **high side**: a P-FET in series with the top resistor, driven by an N-FET from VBAT_SENSE_EN (high = on). With the switch off, GPIO6 never sees VBAT and the divider draws nothing in sleep. (Ruling R11: a low-side switch would leave GPIO6 pulled up to VBAT through the top resistor, injecting current through the clamp diode above ~3.6 V.) An optional node capacitor on GPIO6 must stay at **≤ 4.7 nF** so the node settles inside the 2 ms enable window. It's read on wake and every 60 s while awake. (3V3_SW is regulated and can't be used for this.)
 - **Off switch (owner decision):** a full power cut, always accessible without tools. A slide switch in the battery line, mounted in the **printed battery cover** and operated from outside.
   - It disconnects the battery from everything, so the toy draws 0 µA. It's for transport, quiet time and storage.
   - **Toddler-proof (call):** the actuator sits recessed below the cover surface and is stiff, so it needs a pen tip or fingernail. It's on the underside only, captive in the cover, with nothing that can come off.
