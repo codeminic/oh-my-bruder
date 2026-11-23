@@ -14,7 +14,7 @@ const Context& ctx();
 void register_power_commands();  // vbat, rail
 void register_led_commands();    // led, interior
 void register_audio_commands();  // play, loop
-void register_touch_commands();  // touch raw, touch thr
+void register_touch_commands();  // touch raw, touch thr, twake
 void register_accel_commands();  // accel
 void register_hall_commands();   // hall
 

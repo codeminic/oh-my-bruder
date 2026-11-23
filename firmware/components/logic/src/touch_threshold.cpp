@@ -1,5 +1,6 @@
 #include "logic/touch_threshold.hpp"
 
+#include <cmath>
 #include <cstring>
 
 namespace logic {
@@ -43,6 +44,13 @@ float threshold_from_bits(uint32_t bits) {
   float ratio = 0.0f;
   std::memcpy(&ratio, &bits, sizeof ratio);
   return ratio;
+}
+
+std::optional<uint32_t> touch_wake_threshold(uint32_t benchmark, float ratio) {
+  const std::optional<float> r = sanitize_threshold_ratio(ratio);
+  if (benchmark == 0 || !r) return std::nullopt;
+  const long t = std::lround(static_cast<double>(benchmark) * static_cast<double>(*r));
+  return t < 1 ? 1u : static_cast<uint32_t>(t);
 }
 
 }  // namespace logic

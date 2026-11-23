@@ -85,10 +85,14 @@ void audio_init(logic::Mixer& mixer) {
   i2s_std_config_t std_cfg = {};
   std_cfg.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(kSampleRateHz);
   std_cfg.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO);
+  // No pins and no clocks yet (carry-over 2): the rail may still be off.
+  // rails_set(true) -> audio_attach_pins() routes the pins and enables the channel.
   std_cfg.gpio_cfg = gpio_cfg();
+  std_cfg.gpio_cfg.bclk = I2S_GPIO_UNUSED;
+  std_cfg.gpio_cfg.ws = I2S_GPIO_UNUSED;
+  std_cfg.gpio_cfg.dout = I2S_GPIO_UNUSED;
   ESP_ERROR_CHECK(i2s_channel_init_std_mode(s_tx, &std_cfg));
-  ESP_ERROR_CHECK(i2s_channel_enable(s_tx));
-  s_running.store(true);
+  s_running.store(false);  // the task parks until audio_attach_pins()
 
   BaseType_t ok = xTaskCreate(audio_task, "audio", kTaskStack, &mixer, kTaskPriority, &s_task);
   configASSERT(ok == pdPASS);

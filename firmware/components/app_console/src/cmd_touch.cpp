@@ -6,6 +6,7 @@
 #include "commands.hpp"
 #include "console_io.hpp"
 #include "hw/hw.hpp"
+#include "logic/stored_settings.hpp"
 #include "logic/touch_threshold.hpp"
 #include "nvs.h"
 
@@ -86,6 +87,47 @@ int cmd_touch(int argc, char** argv) {
   return usage();
 }
 
+int twake_usage() {
+  printf("usage: twake [on|off]\n");
+  return 1;
+}
+
+int twake_show() {
+  nvs_handle_t h = 0;
+  uint8_t v = 0;
+  const bool open = nvs_open(logic::kNvsNamespace, NVS_READONLY, &h) == ESP_OK;
+  const bool stored = open && nvs_get_u8(h, logic::kTouchWakeKey, &v) == ESP_OK;
+  if (open) nvs_close(h);
+  const bool on = stored ? v != 0 : ctx().settings->touch_wake_enabled;
+  printf("%s=%s (%s), running with %s\n", logic::kTouchWakeKey, on ? "on" : "off",
+         stored ? "nvs" : "default", ctx().settings->touch_wake_enabled ? "on" : "off");
+  return 0;
+}
+
+int twake_set(bool on) {
+  nvs_handle_t h = 0;
+  esp_err_t err = nvs_open(logic::kNvsNamespace, NVS_READWRITE, &h);
+  if (err == ESP_OK) {
+    err = nvs_set_u8(h, logic::kTouchWakeKey, on ? 1 : 0);
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+  }
+  if (err != ESP_OK) {
+    printf("twake: NVS write failed: %s\n", esp_err_to_name(err));
+    return 1;
+  }
+  printf("%s=%s saved (takes effect from the next boot or wake)\n", logic::kTouchWakeKey,
+         on ? "on" : "off");
+  return 0;
+}
+
+int cmd_twake(int argc, char** argv) {
+  if (argc == 1) return twake_show();
+  if (argc == 2 && strcmp(argv[1], "on") == 0) return twake_set(true);
+  if (argc == 2 && strcmp(argv[1], "off") == 0) return twake_set(false);
+  return twake_usage();
+}
+
 }  // namespace
 
 void register_touch_commands() {
@@ -93,6 +135,9 @@ void register_touch_commands() {
               "Stream smoothed touch values at 10 Hz (any key stops), or show/save a zone's "
               "threshold ratio in NVS",
               cmd_touch);
+  add_command("twake", "[on|off]",
+              "Show, or save in NVS, whether the roof pad (TOUCH1) wakes the truck from deep sleep",
+              cmd_twake);
 }
 
 }  // namespace app_console

@@ -24,4 +24,10 @@ std::optional<float> sanitize_threshold_ratio(float ratio);
 uint32_t threshold_to_bits(float ratio);
 float threshold_from_bits(uint32_t bits);
 
+// TOUCH1 deep-sleep wake threshold for esp_driver_touch_sens: relative to the
+// benchmark (active when smooth - benchmark > threshold), so benchmark * ratio
+// rounded to nearest, at least 1. nullopt (do not arm) if the benchmark is
+// 0 or sanitize_threshold_ratio rejects the ratio; larger ratios are clamped.
+std::optional<uint32_t> touch_wake_threshold(uint32_t benchmark, float ratio);
+
 }  // namespace logic

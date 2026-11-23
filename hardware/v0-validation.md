@@ -15,8 +15,15 @@ cd firmware
 idf.py -p <port> flash monitor
 ```
 
-The console prompt is `truck>`. After boot the bench firmware turns 3V3_SW and
-the amp on, and renders the beacon every 20 ms. `help` lists the commands.
+The console prompt is `truck>`. `help` lists the commands.
+
+From Task 11 on, the firmware runs the toy: after boot it wakes (3V3_SW and
+amp on, beacon rotating, interior light on), and after 90 s with no tap and no
+wheel motion it fades out and goes to deep sleep, which also drops the USB
+console. For the Task 9 and 10 console checks, keep it awake by tapping a pad
+or pushing the wheels at least every 80 s, or nudge it awake again and reopen
+`idf.py monitor`. The console `hall` command takes the wheel edges away from
+the main loop while it runs, so the toy sees no wheel motion then.
 
 ---
 
@@ -186,3 +193,118 @@ Added by the Task 10 implementer, not in the plan.
   `rail on`, with the truck still, `hall` shows `dir=Stopped` (no spurious
   step from the rising rail). A second `rail on` while on changes nothing.
 - Result:
+
+---
+
+## Task 11: main loop, sleep and wake
+
+Boot log check for all of these: `settings: thr .../.../..., touch wake off|on,
+hall fitted`, then `truck: wake reason N, vbat NNNN mV` (0 = cold boot,
+1 = motion, 2 = touch).
+
+### V11-1 Play-through (plan Task 11 step 1) — PENDING-BENCH
+- Setup: full harness, hall sensors fitted, bench supply at 3.60 V, truck
+  asleep (let it time out once first).
+- Action, in order: nudge the truck; tap the roof; tap back-left; wait 2 s;
+  tap back-right; push forward slowly then faster; roll it backwards for
+  more than 1 s; leave it untouched for 90 s; then nudge it again.
+- Expected:
+  - nudge: wakes (`wake reason 1`), beacon rotates, interior light fades in
+  - roof tap: horn, beacon pulses for about 1 s
+  - back-left tap: engine start, then idle loop
+  - back-right tap: siren with fast flash (≤ 3 Hz), back to rotate after about 3 s
+  - pushing: engine pitch rises with speed; rolling backwards: the beeper
+    starts after about 0.3 s and stops about 0.5 s after the roll ends
+  - engine stops about 4 s after the wheels stop
+  - 90 s untouched: 2 s fade-out, then sleep (the console drops)
+  - second nudge: wakes again exactly as the first time
+- Result:
+
+### V11-2 Sleep current, touch wake off (plan step 2, spec risk 2) — PENDING-BENCH
+- Setup: devkit power LED and USB-UART path removed, or powered through 3V3
+  with USB unplugged; breakout LEDs and regulators removed. µA meter
+  (µCurrent, PPK2 or similar) in series with the supply.
+- Command (before unplugging USB): `twake off`, then reset the board and let
+  it time out into sleep.
+- Expected: ≤ 50 µA total once asleep (wait 10 s after the fade for it to settle).
+- Result (µA):
+
+### V11-3 Sleep current, touch wake on (plan step 2, spec risk 2) — PENDING-BENCH
+- Same setup as V11-2. Command: `twake on`, then reset and let it time out.
+- Expected: ≤ 50 µA total. If it passes, set `touch_wake_enabled` default to
+  `true` in `logic/settings.hpp`; otherwise leave it `false` (NVS `twake`
+  overrides the default either way).
+- Note: ext0 (ACCEL_INT) keeps the RTC peripheral domain powered. If this or
+  V11-2 is over budget, record it: an ext1 wake on GPIO5 would let that
+  domain power down (firmware change).
+- Result (µA):
+- Decision (touch_wake_enabled default):
+
+### V11-4 Touch wake — PENDING-BENCH
+Added by the Task 11 implementer, not in the plan.
+- Setup: USB connected. Command: `twake on`, reset, let it time out into sleep.
+- Action: tap the roof pad (T1) once. Then, separately, tap back-left and
+  back-right while it sleeps.
+- Expected: the roof tap wakes it (`wake reason 2`) with beacon and interior,
+  no sound (ruling R8); with nothing else happening it fades out and sleeps
+  again after about 10 s. Back-left and back-right never wake it. Before it
+  slept, the log shows `hw.touch: TOUCH1 wake: benchmark B, threshold T`, with
+  T about B × thr0.
+- Then: `twake off`, reset, let it sleep: a roof tap no longer wakes it.
+- Result:
+
+### V11-5 Low battery at 3.25 V (plan step 3) — PENDING-BENCH
+- Setup: bench supply on VBAT at 3.25 V, truck asleep.
+- Action: nudge it.
+- Expected: `vbat` about 3250 mV in the boot log, the sleepy tone and a dim
+  beacon, no interior light, taps ignored, then sleep after about 5 s.
+- Result:
+
+### V11-6 Cut at 2.95 V (plan step 3) — PENDING-BENCH
+- Setup: bench supply at 2.95 V, truck asleep.
+- Action: nudge it.
+- Expected: no rails (3V3_SW stays at 0 V, no LED, no sound), straight back
+  to sleep (it may print the boot log first).
+- Result:
+
+### V11-7 Battery drop while awake — PENDING-BENCH
+Added by the Task 11 implementer, not in the plan.
+- Setup: truck awake at 3.60 V; keep it awake by tapping.
+- Action: lower the supply to 2.95 V and keep tapping for 4 minutes.
+- Expected: it goes to sleep after the third 60 s reading below 3000 mV
+  (between about 2 and 3 minutes after the drop). Running `vbat` on the
+  console in the meantime always prints a value and never hangs.
+- Result:
+
+### V11-8 No pop at sleep or wake — PENDING-BENCH
+Added by the Task 11 implementer (carry-over 1 and 2).
+- Setup: speaker fitted, `loop idle` playing or the engine idling.
+- Action: let it fade and sleep; nudge it awake.
+- Expected: no pop or click when it goes to sleep or when it wakes.
+- Result:
+
+### V11-9 Pins in deep sleep — PENDING-BENCH
+Added by the Task 11 implementer (carry-over 3 and 5).
+- Setup: truck asleep. Meter on each pin to GND.
+- Expected: 3V3_SW 0 V; GPIO17 (RAIL_EN), 18 (VBAT_SENSE_EN), 21, 39, 40,
+  41, 42 at 0 V; GPIO8/9 (SDA/SCL) at 3.3 V (external pull-ups, not driven);
+  GPIO15/16 at about 0 V (pull-ups unpowered).
+- Result:
+
+### V11-10 Stays asleep — PENDING-BENCH
+Added by the Task 11 implementer (carry-over 6).
+- Setup: truck put to sleep on a still bench.
+- Expected: it does not wake again by itself for 10 minutes (the latched
+  accelerometer interrupt was cleared before ext0 was armed). A nudge then
+  wakes it.
+- Result:
+
+### V11-11 Accel fallback (no hall sensors) — PENDING-BENCH
+Added by the Task 11 implementer, not in the plan.
+- Setup: rebuild with `Settings::hall_fitted = false` (not in NVS yet).
+- Action: push the truck forward, then backward for more than 1 s.
+- Expected: forward push starts the engine; backward roll starts the beeper.
+  Direction comes from AccelDirection (the first x impulse); expect it to be
+  coarser than with the hall sensors.
+- Result:
+

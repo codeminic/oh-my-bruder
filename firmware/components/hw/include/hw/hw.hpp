@@ -6,29 +6,54 @@
 #include "logic/motion_tracker.hpp"
 #include "logic/settings.hpp"
 #include "logic/tilt.hpp"
+#include "logic/toy_controller.hpp"
 
 namespace hw {
 
 // --- Power (power.cpp) ---
+// Power-up order (boot and console `rail on`): release_pin_holds() -> rails_set(true)
+// -> audio_set_amp(true). No clock reaches a 3V3_SW part before its rail is up.
 void power_init();                       // RAIL_EN and VBAT_SENSE_EN outputs, both low
 // RAIL_EN. on: wait 5 ms, then (if they were detached by a rail-off) resync the
-// hall decoder and re-enable the hall interrupts. off: prepare_pins_for_rail_off() first.
+// hall decoder and re-enable the hall interrupts, then route LED_DATA to the RMT
+// and the I2S pins to I2S (if led_init/audio_init have run). off:
+// prepare_pins_for_rail_off() first.
 void rails_set(bool on);
-// LED_DATA, I2S x3, AMP_SD low + gpio_hold_en; HALL_A/B input no-pull. LED and
-// I2S are detached from their peripherals first so the pins really sit low.
+// AMP_SD low first (so the amp is shut down before its clocks stop), then LED
+// and I2S detached from their peripherals, then LED_DATA, I2S x3, AMP_SD driven
+// low + gpio_hold_en; HALL_A/B input no-pull.
 void prepare_pins_for_rail_off();
-// On wake, before rails_set(true). Drops the holds and reattaches LED_DATA and
-// the I2S pins to their peripherals (if led_init/audio_init have run). The hall
-// interrupts stay off until rails_set(true) has powered their pull-ups.
+// Before rails_set(true), on boot and after a rail-off. Drops every hold that
+// prepare_pins_for_rail_off() or enter_deep_sleep() set (RTC pins keep theirs
+// through deep sleep), with the 3V3_SW pins re-driven low as plain GPIO first.
+// It routes nothing to a peripheral: rails_set(true) does that. A no-op while
+// nothing is held (e.g. a second `rail on`).
 void release_pin_holds();
-uint32_t read_vbat_mv(float divider_ratio);  // VBAT_SENSE_EN high, 2 ms, 8-sample average, EN low
+// VBAT_SENSE_EN high, 2 ms, 8-sample average, EN low. Mutex-guarded: the main
+// loop and the console `vbat` command may call it at the same time.
+uint32_t read_vbat_mv(float divider_ratio);
+
+// --- Sleep (sleep.cpp) ---
+// esp_sleep wake-up cause: ext0 -> Motion, touchpad -> Touch, else ColdBoot.
+logic::WakeReason wake_reason();
+// audio_set_amp(false); rails_set(false) (prepare_pins_for_rail_off included);
+// RAIL_EN, VBAT_SENSE_EN low + held, HALL_A/B held as inputs; touch: TOUCH1
+// armed as the only deep-sleep wake channel with threshold benchmark *
+// touch_wake_ratio if touch_wake, otherwise touch scanning stopped;
+// accel_clear_int(); I2C SDA/SCL parked as held inputs (external pull-ups to
+// always-on 3V3); ext0 on GPIO5 level high; gpio_deep_sleep_hold_en();
+// esp_deep_sleep_start().
+[[noreturn]] void enter_deep_sleep(bool touch_wake, float touch_wake_ratio);
 
 // --- LEDs (led_out.cpp) ---
-void led_init();                                          // RMT, SK6812, GRB order
+// RMT, SK6812, GRB order. The strip is created by rails_set(true), not here.
+void led_init();
 void led_show(const logic::Rgb px[logic::kNumPixels]);    // no-op while the pin is detached
 
 // --- Audio (audio_out.cpp) ---
 // I2S std, 22050 Hz, 16-bit mono. A task pulls mixer.render(256) under audio_lock().
+// The channel is set up with no pins and left disabled: rails_set(true) routes
+// the pins and starts the clocks, so none toggle into the unpowered amp.
 void audio_init(logic::Mixer& mixer);
 void audio_set_amp(bool on);             // AMP_SD
 // Guards the Mixer: every Mixer call outside the audio task must hold it.

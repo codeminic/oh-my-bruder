@@ -7,6 +7,7 @@
 #include "esp_rom_sys.h"
 #include "hw/hw.hpp"
 #include "hw/pins.hpp"
+#include "pin_routing.hpp"
 
 // LIS2DW12 driver. Register addresses and bit positions follow the ST
 // LIS2DW12 datasheet, "Register mapping" and "Register description" sections
@@ -98,7 +99,7 @@ void configure_int_pin() {
       .mode = GPIO_MODE_INPUT,
       .pull_up_en = GPIO_PULLUP_DISABLE,      // INT1 is push-pull from the sensor
       .pull_down_en = GPIO_PULLDOWN_DISABLE,
-      .intr_type = GPIO_INTR_DISABLE,         // Task 11 adds ext0 wake
+      .intr_type = GPIO_INTR_DISABLE,         // ext0 wake is armed by enter_deep_sleep
   };
   ESP_ERROR_CHECK(gpio_config(&cfg));
 }
@@ -188,4 +189,24 @@ void accel_clear_int() {
 
 bool accel_int_pending() { return gpio_get_level(pins::kAccelInt) != 0; }
 
+namespace detail {
+
+void accel_park_bus_pins() {
+  // Carry-over 5: the LIS2DW12 stays powered in deep sleep and so do the
+  // breakout pull-ups (always-on 3V3). Hand SDA/SCL back from the I2C
+  // peripheral as plain inputs without internal pulls and hold them: the bus
+  // idles high on the external pull-ups, nothing drives it low and nothing floats.
+  const gpio_config_t cfg = {
+      .pin_bit_mask = (1ULL << pins::kI2cSda) | (1ULL << pins::kI2cScl),
+      .mode = GPIO_MODE_INPUT,
+      .pull_up_en = GPIO_PULLUP_DISABLE,
+      .pull_down_en = GPIO_PULLDOWN_DISABLE,
+      .intr_type = GPIO_INTR_DISABLE,
+  };
+  ESP_ERROR_CHECK(gpio_config(&cfg));
+  ESP_ERROR_CHECK(gpio_hold_en(pins::kI2cSda));
+  ESP_ERROR_CHECK(gpio_hold_en(pins::kI2cScl));
+}
+
+}  // namespace detail
 }  // namespace hw

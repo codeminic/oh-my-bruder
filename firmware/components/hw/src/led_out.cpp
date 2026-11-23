@@ -38,7 +38,8 @@ void create_strip() {
 void led_init() {
   s_mutex = xSemaphoreCreateMutex();
   configASSERT(s_mutex);
-  create_strip();
+  // No strip yet (carry-over 2): rails_set(true) -> led_attach_pins() creates it
+  // once 3V3_SW is up. Until then LED_DATA stays a low GPIO and led_show is a no-op.
   ESP_LOGI(TAG, "SK6812 x%u on GPIO%d", (unsigned)logic::kNumPixels, (int)pins::kLedData);
 }
 

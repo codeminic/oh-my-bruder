@@ -27,6 +27,8 @@ int cmd_hall(int argc, char**) {
     return 1;
   }
   // Ruling R12: the console keeps its own tracker and drains the ring itself.
+  // Carry-over 8: the main loop's tracker is the owner of hall edges; while this
+  // command runs it steals them (the controller sees no wheel motion). Bench only.
   static logic::MotionTracker tracker;
   printf("hall: press any key to stop\n");
   uint32_t n = 0;
@@ -44,7 +46,8 @@ int cmd_hall(int argc, char**) {
 }  // namespace
 
 void register_hall_commands() {
-  add_command("hall", nullptr, "Print the wheel MotionState at 5 Hz (any key stops)", cmd_hall);
+  add_command("hall", nullptr, "Print the wheel MotionState at 5 Hz (any key stops). Steals the hall edges from "
+              "the main loop while it runs", cmd_hall);
 }
 
 }  // namespace app_console

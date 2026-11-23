@@ -14,4 +14,14 @@ void hall_detach_pins();  // disables the hall pin interrupts (pull-ups lose pow
 // rails_set(true) after the settle delay; a no-op unless detached first.
 void hall_attach_pins();
 
+// Deep-sleep preparation, called only by enter_deep_sleep (sleep.cpp).
+// RAIL_EN and VBAT_SENSE_EN low + held; HALL_A/B held as inputs (power.cpp).
+void power_hold_for_sleep();
+// TOUCH1 as the only deep-sleep wake channel (threshold from its benchmark and
+// ratio) if wake, otherwise touch scanning stopped (touch_in.cpp).
+void touch_prepare_sleep(bool wake, float ratio);
+// SDA/SCL as inputs, no internal pulls, held: the external pull-ups to
+// always-on 3V3 keep the bus idle high; nothing drives it low (accel_lis2dw12.cpp).
+void accel_park_bus_pins();
+
 }  // namespace hw::detail

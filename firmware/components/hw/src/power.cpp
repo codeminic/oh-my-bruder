@@ -4,6 +4,8 @@
 #include "esp_adc/adc_oneshot.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "hw/hw.hpp"
 #include "hw/pins.hpp"
 #include "logic/battery.hpp"
@@ -24,8 +26,19 @@ constexpr uint32_t kSenseSettleUs = 2000;
 constexpr gpio_num_t kHeldLow[] = {pins::kLedData, pins::kI2sBclk, pins::kI2sWs, pins::kI2sDout,
                                    pins::kAmpSd};
 
+// Rail and sense control: driven low and held only for deep sleep.
+constexpr gpio_num_t kSleepHeldLow[] = {pins::kRailEn, pins::kVbatSenseEn};
+// Inputs held for deep sleep (hall pull-ups are unpowered) and bus pins parked
+// by the accel driver. Holds are only dropped here, never re-driven.
+constexpr gpio_num_t kSleepHeldInputs[] = {pins::kHallA, pins::kHallB, pins::kI2cSda,
+                                           pins::kI2cScl};
+
 adc_oneshot_unit_handle_t s_adc = nullptr;
 adc_cali_handle_t s_cali = nullptr;  // null if the chip has no calibration eFuse
+SemaphoreHandle_t s_vbat_mutex = nullptr;
+// After a reset the RTC pins may still be held from deep sleep, so the first
+// release_pin_holds() always runs.
+bool s_pins_held = true;
 
 void output_low(gpio_num_t pin) {
   const gpio_config_t cfg = {
@@ -71,8 +84,12 @@ uint32_t adc_pin_mv() {
 }  // namespace
 
 void power_init() {
+  // While RAIL_EN/VBAT_SENSE_EN are still held from deep sleep this only takes
+  // effect once release_pin_holds() drops the hold: low either way.
   output_low(pins::kRailEn);
   output_low(pins::kVbatSenseEn);
+  s_vbat_mutex = xSemaphoreCreateMutex();
+  configASSERT(s_vbat_mutex);
 
   const adc_oneshot_unit_init_cfg_t unit_cfg = {
       .unit_id = ADC_UNIT_1,
@@ -105,6 +122,9 @@ void rails_set(bool on) {
     // Hall pull-ups are on 3V3_SW: resync and re-enable only now that they are
     // powered, so the rising rail cannot look like Gray-code steps.
     detail::hall_attach_pins();
+    // Carry-over 2: the RMT and the I2S clocks start only with the rail up.
+    detail::led_attach_pins();
+    detail::audio_attach_pins();
   } else {
     prepare_pins_for_rail_off();
     ESP_ERROR_CHECK(gpio_set_level(pins::kRailEn, 0));
@@ -112,6 +132,8 @@ void rails_set(bool on) {
 }
 
 void prepare_pins_for_rail_off() {
+  // Carry-over 1: shut the amp down before its clocks stop, whatever the caller did.
+  audio_set_amp(false);
   detail::audio_detach_pins();
   detail::led_detach_pins();
   detail::hall_detach_pins();
@@ -121,21 +143,45 @@ void prepare_pins_for_rail_off() {
   }
   input_no_pull(pins::kHallA);
   input_no_pull(pins::kHallB);
+  s_pins_held = true;
 }
 
 void release_pin_holds() {
-  for (gpio_num_t pin : kHeldLow) ESP_ERROR_CHECK(gpio_hold_dis(pin));
-  detail::led_attach_pins();
-  detail::audio_attach_pins();
-  // The hall interrupts stay off here; rails_set(true) re-enables them.
+  if (!s_pins_held) return;
+  // The pins are configured low first: a held pad keeps its state until
+  // gpio_hold_dis, and then comes out as a low output, not as a floating input.
+  for (gpio_num_t pin : kHeldLow) {
+    output_low(pin);
+    ESP_ERROR_CHECK(gpio_hold_dis(pin));
+  }
+  // power_init already configured these as low outputs.
+  for (gpio_num_t pin : kSleepHeldLow) ESP_ERROR_CHECK(gpio_hold_dis(pin));
+  for (gpio_num_t pin : kSleepHeldInputs) ESP_ERROR_CHECK(gpio_hold_dis(pin));
+  s_pins_held = false;
+  // Nothing is routed to a peripheral here; rails_set(true) does that.
 }
 
 uint32_t read_vbat_mv(float divider_ratio) {
+  xSemaphoreTake(s_vbat_mutex, portMAX_DELAY);
   ESP_ERROR_CHECK(gpio_set_level(pins::kVbatSenseEn, 1));
   esp_rom_delay_us(kSenseSettleUs);
   const uint32_t adc_mv = adc_pin_mv();
   ESP_ERROR_CHECK(gpio_set_level(pins::kVbatSenseEn, 0));
+  xSemaphoreGive(s_vbat_mutex);
   return logic::vbat_mv_from_adc(adc_mv, divider_ratio);
 }
 
+namespace detail {
+
+void power_hold_for_sleep() {
+  for (gpio_num_t pin : kSleepHeldLow) {
+    output_low(pin);
+    ESP_ERROR_CHECK(gpio_hold_en(pin));
+  }
+  ESP_ERROR_CHECK(gpio_hold_en(pins::kHallA));
+  ESP_ERROR_CHECK(gpio_hold_en(pins::kHallB));
+  s_pins_held = true;
+}
+
+}  // namespace detail
 }  // namespace hw

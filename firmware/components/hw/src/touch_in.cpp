@@ -1,14 +1,18 @@
+#include <optional>
+
 #include "driver/touch_sens.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "hw/hw.hpp"
 #include "hw/pins.hpp"
+#include "logic/touch_threshold.hpp"
+#include "pin_routing.hpp"
 
 // Uses esp_driver_touch_sens (driver/touch_sens.h), not the legacy
 // driver/touch_pad.h API: in IDF v5.5 it is the maintained driver for the S3,
 // and touch_sensor_config_sleep_wakeup() can name one channel (TOUCH1) as the
 // only deep-sleep wake source with the RTC peripherals powered down
-// (deep_slp_allow_pd + deep_slp_chan). Task 11 configures that.
+// (deep_slp_allow_pd + deep_slp_chan): see detail::touch_prepare_sleep.
 
 namespace hw {
 namespace {
@@ -30,7 +34,9 @@ constexpr TouchChannel kChannels[logic::kNumZones] = {
 // between 0.5 V and 2.2 V, fastest charge speed.
 constexpr uint32_t kChargeTimes = 500;
 // The driver's own active threshold only drives its active/inactive events,
-// which we do not use: logic::TapDetector does the detection in software.
+// which we do not use while awake: logic::TapDetector does the detection in
+// software. The deep-sleep wake threshold is computed from the benchmark at
+// sleep time (detail::touch_prepare_sleep), not from this.
 constexpr uint32_t kDriverActiveThresh = 2000;
 constexpr int kInitialScans = 3;
 constexpr int kInitialScanTimeoutMs = 2000;
@@ -85,4 +91,43 @@ uint32_t touch_read_raw(logic::Zone z) {
   return data[0];
 }
 
+namespace detail {
+
+void touch_prepare_sleep(bool wake, float ratio) {
+  if (!s_sens) return;
+  constexpr size_t kRoof = static_cast<size_t>(logic::Zone::Roof);  // TOUCH1, the only wake pad
+  std::optional<uint32_t> thresh;
+  if (wake) {
+    uint32_t bm[TOUCH_SAMPLE_CFG_NUM] = {};
+    if (touch_channel_read_data(s_chan[kRoof], TOUCH_CHAN_DATA_TYPE_BENCHMARK, bm) == ESP_OK) {
+      thresh = logic::touch_wake_threshold(bm[0], ratio);
+    }
+    if (thresh) {
+      ESP_LOGI(TAG, "TOUCH1 wake: benchmark %u, threshold %u (ratio %.4f)", (unsigned)bm[0],
+               (unsigned)*thresh, static_cast<double>(ratio));
+    } else {
+      ESP_LOGW(TAG, "TOUCH1 wake not armed: benchmark %u, ratio %.4f", (unsigned)bm[0],
+               static_cast<double>(ratio));
+    }
+  }
+  // The sleep config can only change with the controller disabled.
+  ESP_ERROR_CHECK(touch_sensor_stop_continuous_scanning(s_sens));
+  ESP_ERROR_CHECK(touch_sensor_disable(s_sens));
+  if (!thresh) return;  // touch off in deep sleep: no scanning, no wake source
+  // RTC_PERIPH may power down; only TOUCH1 keeps scanning and can wake the chip.
+  // The driver also calls esp_sleep_enable_touchpad_wakeup().
+  // Same fields as TOUCH_SENSOR_DEFAULT_DSLP_PD_CONFIG (which trips
+  // -Wmissing-field-initializers in C++); deep_slp_sens_cfg stays null: the
+  // awake sampling config is kept in sleep.
+  touch_sleep_config_t slp_cfg = {};
+  slp_cfg.slp_wakeup_lvl = TOUCH_DEEP_SLEEP_WAKEUP;
+  slp_cfg.deep_slp_allow_pd = true;
+  slp_cfg.deep_slp_chan = s_chan[kRoof];
+  slp_cfg.deep_slp_thresh[0] = *thresh;
+  ESP_ERROR_CHECK(touch_sensor_config_sleep_wakeup(s_sens, &slp_cfg));
+  ESP_ERROR_CHECK(touch_sensor_enable(s_sens));
+  ESP_ERROR_CHECK(touch_sensor_start_continuous_scanning(s_sens));
+}
+
+}  // namespace detail
 }  // namespace hw

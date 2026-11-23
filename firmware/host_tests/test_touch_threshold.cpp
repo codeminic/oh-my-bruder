@@ -69,3 +69,22 @@ TEST(TouchThreshold, NvsKeysMatchRulingR4) {
   EXPECT_STREQ(logic::kThresholdKeys[1], "thr1");
   EXPECT_STREQ(logic::kThresholdKeys[2], "thr2");
 }
+
+TEST(TouchWakeThreshold, IsBenchmarkTimesRatioRounded) {
+  EXPECT_EQ(logic::touch_wake_threshold(30000, 0.015f), std::optional<uint32_t>(450));
+  EXPECT_EQ(logic::touch_wake_threshold(12345, 0.02f), std::optional<uint32_t>(247));  // 246.9
+}
+
+TEST(TouchWakeThreshold, AtLeastOne) {
+  EXPECT_EQ(logic::touch_wake_threshold(10, 0.015f), std::optional<uint32_t>(1));
+}
+
+TEST(TouchWakeThreshold, LargeRatioIsClamped) {
+  EXPECT_EQ(logic::touch_wake_threshold(1000, 3.0f), std::optional<uint32_t>(500));
+}
+
+TEST(TouchWakeThreshold, NoBenchmarkOrBadRatioDoesNotArm) {
+  EXPECT_EQ(logic::touch_wake_threshold(0, 0.015f), std::nullopt);
+  EXPECT_EQ(logic::touch_wake_threshold(30000, 0.0f), std::nullopt);
+  EXPECT_EQ(logic::touch_wake_threshold(30000, -0.5f), std::nullopt);
+}

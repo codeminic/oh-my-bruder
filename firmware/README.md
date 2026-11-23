@@ -9,6 +9,7 @@ Layout:
 - `components/logic/` - pure logic, no ESP-IDF or FreeRTOS includes; builds on the host and on the device.
 - `components/sounds/` - embedded PCM clips (`sounds::clip`).
 - `components/hw/` - pin map, power rails, battery ADC, LED (RMT) and audio (I2S) output.
+- `components/app_settings/` - loads the NVS-persisted settings (namespace `truck`: `thr0`..`thr2`, `twake`) into `logic::Settings`.
 - `components/app_console/` - serial console over USB-Serial-JTAG; one `cmd_<group>.cpp` per command group.
 - `host_tests/` - GoogleTest suite for `components/logic` (all `test_*.cpp` files are picked up automatically).
 
