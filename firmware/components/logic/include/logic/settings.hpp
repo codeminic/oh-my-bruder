@@ -21,7 +21,7 @@ struct Settings {
   bool hall_fitted = true;
   bool hall_invert = false;           // flips forward/back
   bool touch_wake_enabled = false;    // set true only if the v0 sleep-current gate passes
-  float drive_threshold_hz = 4.0f;    // quadrature steps per second
+  float drive_threshold_hz = 8.0f;    // quadrature steps per second (Ruling R13: 2 steps per 250 ms window)
 };
 
 // Clamps the brightness/volume caps to their k* maxima and to >= 0.

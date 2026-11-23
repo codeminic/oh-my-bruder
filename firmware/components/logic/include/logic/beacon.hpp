@@ -15,6 +15,8 @@ enum class BeaconMode : uint8_t { Off, Rotate, FastFlash, Pulse, Dim, FadeOut };
 
 // Renders the LED chain (6 ring pixels, then 1 interior). Every channel is
 // floor(base component * level * cap) with level <= 1, so the caps are hard limits.
+// The constructor clamps the caps to [0, kMaxBeaconBrightness] and
+// [0, kMaxInteriorBrightness]; NaN becomes 0.
 class BeaconRenderer {
  public:
   BeaconRenderer(float beacon_cap, float interior_cap);

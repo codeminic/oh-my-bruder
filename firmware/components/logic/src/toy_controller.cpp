@@ -22,12 +22,10 @@ bool elapsed(uint32_t now_ms, uint32_t t0, uint32_t dur) { return now_ms - t0 >=
 uint32_t later(uint32_t a, uint32_t b) { return static_cast<int32_t>(a - b) >= 0 ? a : b; }
 }  // namespace
 
-ToyController::ToyController(const Settings& s) : drive_threshold_hz_(s.drive_threshold_hz) {}
+ToyController::ToyController(const Settings& s) : settings_(s) {}
 
 void ToyController::on_wake(WakeReason r, BatteryLevel b, uint32_t now_ms) {
-  const float thr = drive_threshold_hz_;
-  *this = ToyController(Settings{});
-  drive_threshold_hz_ = thr;
+  *this = ToyController(settings_);
   wake_ms_ = now_ms;
   activity_ms_ = now_ms;
 
@@ -135,7 +133,8 @@ Commands ToyController::tick(uint32_t now_ms) {
     pending_.drive_rate = 1.0f;
     pending_.drive_gain = kIdleGain;
   } else if (engine_ == Engine::Drive) {
-    const float rate = std::clamp(1.0f + 0.04f * (motion_.steps_per_s - drive_threshold_hz_), 1.0f, 1.6f);
+    const float over = motion_.steps_per_s - settings_.drive_threshold_hz;
+    const float rate = std::clamp(1.0f + 0.04f * over, 1.0f, 1.6f);
     pending_.drive_rate = rate;
     pending_.drive_gain = kIdleGain + 0.5f * (rate - 1.0f);
   }
@@ -164,7 +163,7 @@ void ToyController::start_engine(uint32_t now_ms) {
 
 LoopCmd ToyController::wanted_loop() const {
   const bool moving = motion_.direction != Direction::Stopped;
-  return moving && motion_.steps_per_s >= drive_threshold_hz_ ? LoopCmd::Drive : LoopCmd::Idle;
+  return moving && motion_.steps_per_s >= settings_.drive_threshold_hz ? LoopCmd::Drive : LoopCmd::Idle;
 }
 
 void ToyController::update_engine(uint32_t now_ms) {

@@ -219,3 +219,52 @@ TEST(TruckLoop, KeepAwakeIsForwardedToTheController) {
   }
   EXPECT_EQ(loop.state(), ToyState::Awake);
 }
+
+// An accel read that fails at boot returns {0,0,0}; it must not become the
+// tilt reference (which would make every later sample "not picked up").
+TEST(TruckLoop, ZeroBootAccelTakesFirstPlausibleSampleAsReference) {
+  // A Touch wake arms a 10 s guard that only a tap, motion or pick-up disarms,
+  // so still being Awake after 11 s means on_pickup fired.
+  TruckLoop loop{Settings{}};
+  BootInputs b = boot_in(3600, WakeReason::Touch);
+  b.accel = Vec3{0.0f, 0.0f, 0.0f};
+  loop.boot(b, 0);
+  TickInputs lifted = idle_in();
+  lifted.accel = Vec3{0.707f, 0.0f, 0.707f};  // 45 deg from flat
+  for (uint32_t t = 0; t < 11000; t += 10) loop.tick(t >= 1000 && t < 1100 ? lifted : idle_in(), t);
+  EXPECT_EQ(loop.state(), ToyState::Awake);
+}
+
+TEST(TruckLoop, ZeroBootAccelWithoutHallGivesNoPermanentImpulse) {
+  Settings s;
+  s.hall_fitted = false;
+  TruckLoop loop{s};
+  BootInputs b = boot_in();
+  b.accel = Vec3{0.0f, 0.0f, 0.0f};
+  loop.boot(b, 0);
+  TickInputs rest = idle_in();
+  rest.accel = Vec3{0.2f, 0.0f, 0.98f};  // parked on a slope: gravity has an x part
+  for (uint32_t t = 0; t < 3000; t += 10) {
+    const Commands c = loop.tick(rest, t);
+    EXPECT_NE(c.oneshot, SoundId::EngineStart) << t;
+    EXPECT_NE(c.loop, LoopCmd::Idle) << t;
+    EXPECT_NE(c.loop, LoopCmd::Drive) << t;
+  }
+}
+
+TEST(TruckLoop, ImplausibleTickSamplesDoNotBecomeTheReference) {
+  TruckLoop touch{Settings{}};
+  BootInputs tb = boot_in(3600, WakeReason::Touch);
+  tb.accel = Vec3{0.0f, 0.0f, 0.0f};
+  touch.boot(tb, 0);
+  TickInputs zero = idle_in();
+  zero.accel = Vec3{0.0f, 0.0f, 0.0f};
+  TickInputs lifted = idle_in();
+  lifted.accel = Vec3{0.707f, 0.0f, 0.707f};
+  for (uint32_t t = 0; t < 11000; t += 10) {
+    TickInputs in = t < 500 ? zero : idle_in();
+    if (t >= 1000 && t < 1100) in = lifted;
+    touch.tick(in, t);
+  }
+  EXPECT_EQ(touch.state(), ToyState::Awake);  // pick-up seen against the flat reference
+}

@@ -56,7 +56,7 @@ class ToyController {
   void go_to_sleep();
   void note_activity(uint32_t t_ms);
 
-  float drive_threshold_hz_;
+  Settings settings_;  // kept so on_wake can rebuild from the same settings
   ToyState state_ = ToyState::Asleep;
   Commands pending_;
   bool keep_awake_ = false;

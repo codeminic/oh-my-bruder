@@ -34,7 +34,9 @@ class TruckLoop {
   explicit TruckLoop(const Settings& s);
 
   // classify_once(vbat) -> on_wake; taps reset to the current raw values;
-  // tilt and accel-direction references set. The next tick() drains on_wake.
+  // tilt and accel-direction references set from in.accel if it looks like
+  // gravity (0.5 g < |a| < 1.5 g), otherwise from the first tick sample that
+  // does. The next tick() drains on_wake.
   void boot(const BootInputs& in, uint32_t now_ms);
 
   // With hall_fitted, hw::hall_poll feeds this tracker before each tick (it is
@@ -54,6 +56,8 @@ class TruckLoop {
   void set_keep_awake(bool on) { ctrl_.set_keep_awake(on); }  // see ToyController
 
  private:
+  bool take_accel_reference(Vec3 a);  // only while pending and |a| plausible
+
   bool hall_fitted_;
   TapDetector taps_[kNumZones];
   TiltMonitor tilt_;
@@ -61,6 +65,7 @@ class TruckLoop {
   BatteryPolicy battery_;
   MotionTracker tracker_;
   ToyController ctrl_;
+  bool accel_ref_pending_ = true;
   bool picked_up_ = false;
   uint32_t battery_ms_ = 0;
 };

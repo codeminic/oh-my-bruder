@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include "logic/settings.hpp"
+
 namespace logic {
 
 namespace {
@@ -13,10 +15,14 @@ constexpr double kDimLevel = 0.30;
 constexpr double kAmber[3] = {255, 100, 0};
 constexpr double kWarm[3] = {255, 140, 40};
 
-// Brightness knots by distance behind the head, in pixels: head, 35 %, 12 %, 0.
-// Linear in between so the tail slides smoothly with the fractional phase.
+// Brightness by distance d behind the head (d = phase - pixel, mod 6): knots at
+// head, 35 %, 12 %, 0, linear in between so the tail slides with the fractional
+// phase. The pixel one ahead of the head (d in [5, 6)) ramps up to the head level
+// as the tail fades, so the ring total stays at 0.70 + 0.35 + 0.12 = 1.17 at every
+// phase. Without the ramp the total is a 7.2 Hz sawtooth (1.17 -> 0.47).
 double tail_level(double d) {
   static constexpr double knots[4] = {kHeadLevel, 0.35, 0.12, 0.0};
+  if (d >= 5.0) return kHeadLevel * (d - 5.0);
   if (d >= 3.0) return 0.0;
   const int i = static_cast<int>(d);
   return knots[i] + (knots[i + 1] - knots[i]) * (d - i);
@@ -27,10 +33,14 @@ uint8_t channel(double base, double level, double cap) {
   if (level < 0.0) level = 0.0;
   return static_cast<uint8_t>(std::floor(base * level * cap));
 }
+
+// NaN and negatives become 0; anything above the compile-time maximum is clamped.
+float clamp_cap(float v, float max) { return v > 0.0f ? (v < max ? v : max) : 0.0f; }
 }  // namespace
 
 BeaconRenderer::BeaconRenderer(float beacon_cap, float interior_cap)
-    : beacon_cap_(beacon_cap), interior_cap_(interior_cap) {}
+    : beacon_cap_(clamp_cap(beacon_cap, kMaxBeaconBrightness)),
+      interior_cap_(clamp_cap(interior_cap, kMaxInteriorBrightness)) {}
 
 bool BeaconRenderer::fading(uint32_t now_ms) const {
   return mode_ == BeaconMode::FadeOut && (now_ms - mode_t0_) < kFadeMs;

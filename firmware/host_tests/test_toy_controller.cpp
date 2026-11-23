@@ -201,8 +201,10 @@ TEST(ToyController, DriveRateFollowsSpeed) {
     LoopCmd loop;
     float rate, gain;
   };
-  for (const Case& k : {Case{2, LoopCmd::Idle, 1.0f, 0.7f}, Case{4, LoopCmd::Drive, 1.0f, 0.7f},
-                        Case{9, LoopCmd::Drive, 1.2f, 0.8f}, Case{40, LoopCmd::Drive, 1.6f, 1.0f}}) {
+  // Default drive_threshold_hz is 8 (Ruling R13): below it Idle, at it Drive at
+  // rate 1.0, then +0.04 per step/s above it, clamped at 1.6.
+  for (const Case& k : {Case{6, LoopCmd::Idle, 1.0f, 0.7f}, Case{8, LoopCmd::Drive, 1.0f, 0.7f},
+                        Case{13, LoopCmd::Drive, 1.2f, 0.8f}, Case{40, LoopCmd::Drive, 1.6f, 1.0f}}) {
     SCOPED_TRACE(k.sps);
     auto c = awake();
     auto ticks = run(c, 10, 3000, 10, [&](uint32_t t) { return moving(Direction::Forward, k.sps, t); });
@@ -287,7 +289,7 @@ TEST(ToyController, CutWhileAwakeSleepsImmediately) {
 TEST(ToyController, LoopCommandOnlyOnTransitionsRateEveryTick) {
   auto c = awake();
   auto ticks = run(c, 10, 5000, 10, [](uint32_t t) {
-    return moving(Direction::Forward, t < 3000 ? 10.0f : 20.0f, t);
+    return moving(Direction::Forward, t < 3000 ? 14.0f : 24.0f, t);  // threshold 8
   });
   EXPECT_EQ(count(ticks, any_loop), 1);  // Drive once at the hand-off, never restarted
   EXPECT_EQ(at(ticks, 1210)->loop, LoopCmd::Drive);
@@ -383,7 +385,8 @@ TEST(ToyController, WheelMotionDuringFadeCancelsIt) {
 
 TEST(ToyController, SlowPushWithRealTrackerDoesNotChatterLoop) {
   // MotionTracker quantises speed to 4 steps/s and reads 0 between sparse steps,
-  // so a slow push swings across the 4.0 threshold; the loop must not restart.
+  // so a push near the 8.0 threshold (the ~6 steps/s phase reads 4 or 8) swings
+  // across it; the loop must not restart.
   auto c = awake();
   MotionTracker mt;
   std::vector<Tick> slow, fast;
@@ -459,4 +462,18 @@ TEST(ToyController, TapsStillWorkWithKeepAwake) {
   run(c, 10, 200000);
   c.on_tap(Zone::Roof, 200000);
   EXPECT_EQ(c.tick(200000).oneshot, SoundId::Horn);
+}
+
+// ---- Settings survive a wake ----
+
+TEST(ToyController, CustomDriveThresholdSurvivesRepeatedWakes) {
+  Settings s;
+  s.drive_threshold_hz = 20.0f;
+  ToyController c{s};
+  for (uint32_t base : {0u, 100000u}) {  // two wake cycles
+    c.on_wake(WakeReason::Motion, BatteryLevel::Ok, base);
+    c.tick(base);
+    auto ticks = run(c, base + 10, base + 3000, 10, [](uint32_t t) { return moving(Direction::Forward, 16, t); });
+    EXPECT_EQ(at(ticks, base + 1210)->loop, LoopCmd::Idle) << "16 < 20: idle, base " << base;
+  }
 }

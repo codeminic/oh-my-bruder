@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 #include "logic/beacon.hpp"
@@ -372,5 +373,53 @@ TEST(Beacon, FadeWithInteriorRequestsStillEndsAllOff) {
   EXPECT_EQ(b.mode(3000), BeaconMode::Off);
   for (const Rgb& p : px) EXPECT_TRUE(p.r == 0 && p.g == 0 && p.b == 0);
   b.render(9000, px);
+  for (const Rgb& p : px) EXPECT_TRUE(p.r == 0 && p.g == 0 && p.b == 0);
+}
+
+namespace {
+// Summed red channel of the ring over 1 s at 7 ms steps; returns max - min.
+int ring_red_spread(BeaconMode m) {
+  auto b = make();
+  b.set_mode(m, 0);
+  int lo = 1 << 30, hi = -1;
+  for (uint32_t t = 0; t < 1000; t += 7) {
+    Rgb px[kNumPixels];
+    b.render(t, px);
+    if (b.mode(t) != m) break;  // Pulse reverts after 1 s
+    int s = 0;
+    for (size_t i = 0; i < kRingPixels; ++i) s += px[i].r;
+    lo = std::min(lo, s);
+    hi = std::max(hi, s);
+  }
+  return hi - lo;
+}
+}  // namespace
+
+// The ring total must not flicker as the head moves (a 7.2 Hz sawtooth would
+// break "nothing above 3 Hz at full contrast"). Only floor quantisation remains:
+// at most 1 LSB per pixel.
+TEST(Beacon, RotateRingTotalIsConstant) { EXPECT_LE(ring_red_spread(BeaconMode::Rotate), 3); }
+TEST(Beacon, PulseRingTotalIsConstant) { EXPECT_LE(ring_red_spread(BeaconMode::Pulse), 3); }
+
+TEST(Beacon, CapsAreClampedToCompileTimeMaxima) {
+  BeaconRenderer b(1.0f, 1.0f);
+  b.set_interior(true, 0);
+  b.set_mode(BeaconMode::Pulse, 0);
+  Rgb px[kNumPixels];
+  b.render(0, px);
+  int max_ring = 0;
+  for (size_t i = 0; i < kRingPixels; ++i) max_ring = std::max<int>(max_ring, px[i].r);
+  EXPECT_EQ(max_ring, 63);
+  b.set_mode(BeaconMode::Dim, 600);
+  b.render(600, px);
+  EXPECT_EQ(px[6].r, 25);
+}
+
+TEST(Beacon, NegativeAndNanCapsAreDark) {
+  BeaconRenderer b(-1.0f, std::nanf(""));
+  b.set_interior(true, 0);
+  b.set_mode(BeaconMode::Dim, 0);
+  Rgb px[kNumPixels];
+  b.render(600, px);
   for (const Rgb& p : px) EXPECT_TRUE(p.r == 0 && p.g == 0 && p.b == 0);
 }
