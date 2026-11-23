@@ -3,6 +3,9 @@
 
 #include "logic/beacon.hpp"
 #include "logic/mixer.hpp"
+#include "logic/motion_tracker.hpp"
+#include "logic/settings.hpp"
+#include "logic/tilt.hpp"
 
 namespace hw {
 
@@ -29,5 +32,30 @@ void audio_set_amp(bool on);             // AMP_SD
 // The audio task holds it for one 256-sample render. Valid after audio_init().
 void audio_lock();
 void audio_unlock();
+
+// --- Touch (touch_in.cpp) ---
+// esp_driver_touch_sens (the v5.5 driver; its sleep config can keep TOUCH1 alone
+// as a deep-sleep wake channel). TOUCH1, TOUCH2, TOUCH4; hardware-timer (FSM)
+// continuous scanning.
+void touch_init();
+uint32_t touch_read_raw(logic::Zone z);  // smoothed channel data; rises when touched
+
+// --- Accelerometer (accel_lis2dw12.cpp) ---
+// LIS2DW12 at 0x19 on i2c_master (GPIO8/9, 400 kHz): ODR 12.5 Hz low-power,
+// FS +-2 g, wake-up threshold 2 LSB (62.5 mg), INT1 = wake-up, latched.
+// ACCEL_INT (GPIO5) is configured as an input with no pull.
+void accel_init();
+logic::Vec3 accel_read();   // in g; (0, 0, 0) if the sensor does not answer
+void accel_clear_int();     // reads ALL_INT_SRC, which releases the latched INT1
+bool accel_int_pending();   // ACCEL_INT level (high = latched wake-up event)
+
+// --- Hall inputs (hall_in.cpp) ---
+// Any-edge IRAM ISR on HALL_A/HALL_B (no internal pulls) that only records
+// {a, b, now_ms} in a ring. hall_poll() drains the ring in task context through
+// a QuadratureDecoder into tracker.on_step(). Call hall_poll() from one task at
+// a time; it is mutex-guarded so the console and the main loop cannot race.
+void hall_init(bool invert);
+void hall_poll(logic::MotionTracker& tracker);
+uint32_t hall_overflows();  // edges dropped because the ring was full
 
 }  // namespace hw

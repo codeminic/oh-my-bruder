@@ -1,0 +1,88 @@
+#include "driver/touch_sens.h"
+#include "esp_err.h"
+#include "esp_log.h"
+#include "hw/hw.hpp"
+#include "hw/pins.hpp"
+
+// Uses esp_driver_touch_sens (driver/touch_sens.h), not the legacy
+// driver/touch_pad.h API: in IDF v5.5 it is the maintained driver for the S3,
+// and touch_sensor_config_sleep_wakeup() can name one channel (TOUCH1) as the
+// only deep-sleep wake source with the RTC peripherals powered down
+// (deep_slp_allow_pd + deep_slp_chan). Task 11 configures that.
+
+namespace hw {
+namespace {
+
+const char* TAG = "hw.touch";
+
+struct TouchChannel {
+  int id;
+  gpio_num_t gpio;
+};
+// Indexed by logic::Zone.
+constexpr TouchChannel kChannels[logic::kNumZones] = {
+    {1, pins::kTouchT1},  // Roof: TOUCH1
+    {2, pins::kTouchT2},  // BackLeft: TOUCH2
+    {4, pins::kTouchT3},  // BackRight: TOUCH4
+};
+
+// IDF example defaults for the S3: 500 charge/discharge cycles per measurement
+// between 0.5 V and 2.2 V, fastest charge speed.
+constexpr uint32_t kChargeTimes = 500;
+// The driver's own active threshold only drives its active/inactive events,
+// which we do not use: logic::TapDetector does the detection in software.
+constexpr uint32_t kDriverActiveThresh = 2000;
+constexpr int kInitialScans = 3;
+constexpr int kInitialScanTimeoutMs = 2000;
+
+touch_sensor_handle_t s_sens = nullptr;
+touch_channel_handle_t s_chan[logic::kNumZones] = {};
+
+}  // namespace
+
+void touch_init() {
+  if (s_sens) return;
+  touch_sensor_sample_config_t sample_cfg[TOUCH_SAMPLE_CFG_NUM] = {
+      TOUCH_SENSOR_V2_DEFAULT_SAMPLE_CONFIG(kChargeTimes, TOUCH_VOLT_LIM_L_0V5, TOUCH_VOLT_LIM_H_2V2),
+  };
+  const touch_sensor_config_t sens_cfg = TOUCH_SENSOR_DEFAULT_BASIC_CONFIG(1, sample_cfg);
+  ESP_ERROR_CHECK(touch_sensor_new_controller(&sens_cfg, &s_sens));
+
+  touch_channel_config_t chan_cfg = {};
+  chan_cfg.active_thresh[0] = kDriverActiveThresh;
+  chan_cfg.charge_speed = TOUCH_CHARGE_SPEED_7;
+  chan_cfg.init_charge_volt = TOUCH_INIT_CHARGE_VOLT_DEFAULT;
+  for (size_t z = 0; z < logic::kNumZones; ++z) {
+    ESP_ERROR_CHECK(touch_sensor_new_channel(s_sens, kChannels[z].id, &chan_cfg, &s_chan[z]));
+    touch_chan_info_t info = {};
+    ESP_ERROR_CHECK(touch_sensor_get_channel_info(s_chan[z], &info));
+    if (info.chan_gpio != kChannels[z].gpio) {
+      ESP_LOGE(TAG, "TOUCH%d is on GPIO%d, pin map says GPIO%d", kChannels[z].id,
+               static_cast<int>(info.chan_gpio), static_cast<int>(kChannels[z].gpio));
+    }
+  }
+
+  // Hardware IIR smoothing for the data we read; the benchmark filter only
+  // feeds the driver's own threshold logic.
+  const touch_sensor_filter_config_t filter_cfg = TOUCH_SENSOR_DEFAULT_FILTER_CONFIG();
+  ESP_ERROR_CHECK(touch_sensor_config_filter(s_sens, &filter_cfg));
+
+  ESP_ERROR_CHECK(touch_sensor_enable(s_sens));
+  // A few one-shot scans so the first reads are valid (IDF example practice).
+  for (int i = 0; i < kInitialScans; ++i) {
+    ESP_ERROR_CHECK(touch_sensor_trigger_oneshot_scanning(s_sens, kInitialScanTimeoutMs));
+  }
+  // Continuous scanning is triggered by the touch FSM's own timer.
+  ESP_ERROR_CHECK(touch_sensor_start_continuous_scanning(s_sens));
+  ESP_LOGI(TAG, "touch on TOUCH1/2/4");
+}
+
+uint32_t touch_read_raw(logic::Zone z) {
+  const size_t i = static_cast<size_t>(z);
+  if (!s_sens || i >= logic::kNumZones) return 0;
+  uint32_t data[TOUCH_SAMPLE_CFG_NUM] = {};
+  if (touch_channel_read_data(s_chan[i], TOUCH_CHAN_DATA_TYPE_SMOOTH, data) != ESP_OK) return 0;
+  return data[0];
+}
+
+}  // namespace hw

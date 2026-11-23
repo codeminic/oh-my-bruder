@@ -13,6 +13,9 @@ void (*const kGroups[])() = {
     register_power_commands,
     register_led_commands,
     register_audio_commands,
+    register_touch_commands,
+    register_accel_commands,
+    register_hall_commands,
 };
 
 }  // namespace

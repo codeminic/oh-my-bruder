@@ -111,6 +111,7 @@ void rails_set(bool on) {
 void prepare_pins_for_rail_off() {
   detail::audio_detach_pins();
   detail::led_detach_pins();
+  detail::hall_detach_pins();
   for (gpio_num_t pin : kHeldLow) {
     output_low(pin);
     ESP_ERROR_CHECK(gpio_hold_en(pin));
@@ -123,6 +124,7 @@ void release_pin_holds() {
   for (gpio_num_t pin : kHeldLow) ESP_ERROR_CHECK(gpio_hold_dis(pin));
   detail::led_attach_pins();
   detail::audio_attach_pins();
+  detail::hall_attach_pins();
 }
 
 uint32_t read_vbat_mv(float divider_ratio) {
