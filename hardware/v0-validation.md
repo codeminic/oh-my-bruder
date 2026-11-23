@@ -107,7 +107,8 @@ LIS2DW12: ...` with no `WHO_AM_I` error, and `hw.hall: hall on GPIO15/16`.
 ### V10-1 Touch baseline and calibration — PENDING-BENCH
 - Setup: copper foil electrodes fitted inside the cab roof (T1) and the back
   wall (T2 left, T3 right), truck body closed.
-- Command: `touch raw` (any key stops it). Leave untouched for 10 s, then hold
+- Command: `touch raw` (any key stops it; lines read `touch (smoothed) ...`,
+  the driver's IIR-smoothed data, not its raw channel value). Leave untouched for 10 s, then hold
   a finger on the outside of each zone in turn for about 2 s.
 - Expected: untouched values stable within ±0.5 % for each zone. A finger on
   the outside raises that zone by at least 2× the ratio set (with the default
@@ -181,5 +182,7 @@ Added by the Task 10 implementer, not in the plan.
 ### V10-9 Hall after rail off and on — PENDING-BENCH
 Added by the Task 10 implementer, not in the plan.
 - Commands: `rail off`, `rail on`, then `hall` and push forward a few times.
-- Expected: Forward reported as in V10-6, no reboot needed.
+- Expected: Forward reported as in V10-6, no reboot needed. Right after
+  `rail on`, with the truck still, `hall` shows `dir=Stopped` (no spurious
+  step from the rising rail). A second `rail on` while on changes nothing.
 - Result:

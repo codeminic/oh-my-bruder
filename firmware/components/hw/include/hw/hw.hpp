@@ -11,12 +11,15 @@ namespace hw {
 
 // --- Power (power.cpp) ---
 void power_init();                       // RAIL_EN and VBAT_SENSE_EN outputs, both low
-void rails_set(bool on);                 // RAIL_EN; on: wait 5 ms; off: call prepare_pins_for_rail_off() first
+// RAIL_EN. on: wait 5 ms, then (if they were detached by a rail-off) resync the
+// hall decoder and re-enable the hall interrupts. off: prepare_pins_for_rail_off() first.
+void rails_set(bool on);
 // LED_DATA, I2S x3, AMP_SD low + gpio_hold_en; HALL_A/B input no-pull. LED and
 // I2S are detached from their peripherals first so the pins really sit low.
 void prepare_pins_for_rail_off();
 // On wake, before rails_set(true). Drops the holds and reattaches LED_DATA and
-// the I2S pins to their peripherals (if led_init/audio_init have run).
+// the I2S pins to their peripherals (if led_init/audio_init have run). The hall
+// interrupts stay off until rails_set(true) has powered their pull-ups.
 void release_pin_holds();
 uint32_t read_vbat_mv(float divider_ratio);  // VBAT_SENSE_EN high, 2 ms, 8-sample average, EN low
 
@@ -38,7 +41,9 @@ void audio_unlock();
 // as a deep-sleep wake channel). TOUCH1, TOUCH2, TOUCH4; hardware-timer (FSM)
 // continuous scanning.
 void touch_init();
-uint32_t touch_read_raw(logic::Zone z);  // smoothed channel data; rises when touched
+// Despite the name: the driver's SMOOTH (IIR-filtered) data, not its RAW
+// channel value. Rises when touched.
+uint32_t touch_read_raw(logic::Zone z);
 
 // --- Accelerometer (accel_lis2dw12.cpp) ---
 // LIS2DW12 at 0x19 on i2c_master (GPIO8/9, 400 kHz): ODR 12.5 Hz low-power,
@@ -52,7 +57,10 @@ bool accel_int_pending();   // ACCEL_INT level (high = latched wake-up event)
 // --- Hall inputs (hall_in.cpp) ---
 // Any-edge IRAM ISR on HALL_A/HALL_B (no internal pulls) that only records
 // {a, b, now_ms} in a ring. hall_poll() drains the ring in task context through
-// a QuadratureDecoder into tracker.on_step(). Call hall_poll() from one task at
+// a QuadratureDecoder into tracker.on_step(). Ordering contract: rail-off
+// disables the hall interrupts (prepare_pins_for_rail_off); they come back only
+// in rails_set(true), after the rail has settled, with a fresh decoder resync.
+// hall_init() must run with the rail on. Call hall_poll() from one task at
 // a time; it is mutex-guarded so the console and the main loop cannot race.
 void hall_init(bool invert);
 void hall_poll(logic::MotionTracker& tracker);

@@ -21,9 +21,9 @@ int usage() {
 }
 
 int touch_raw() {
-  printf("touch raw: press any key to stop\n");
+  printf("touch (smoothed): press any key to stop\n");
   run_until_key(kRawPeriodMs, [] {
-    printf("roof=%u left=%u right=%u\n",
+    printf("touch (smoothed) roof=%u left=%u right=%u\n",
            static_cast<unsigned>(hw::touch_read_raw(logic::Zone::Roof)),
            static_cast<unsigned>(hw::touch_read_raw(logic::Zone::BackLeft)),
            static_cast<unsigned>(hw::touch_read_raw(logic::Zone::BackRight)));
@@ -90,7 +90,7 @@ int cmd_touch(int argc, char** argv) {
 
 void register_touch_commands() {
   add_command("touch", "raw | thr [<zone> <ratio>]",
-              "Stream raw touch values at 10 Hz (any key stops), or show/save a zone's "
+              "Stream smoothed touch values at 10 Hz (any key stops), or show/save a zone's "
               "threshold ratio in NVS",
               cmd_touch);
 }

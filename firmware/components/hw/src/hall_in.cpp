@@ -38,6 +38,9 @@ logic::QuadratureDecoder s_decoder(false);    // consumer side only
 bool s_invert = false;
 SemaphoreHandle_t s_consumer = nullptr;       // serialises hall_poll callers
 std::atomic<bool> s_ready{false};
+// True between hall_detach_pins() and hall_attach_pins(): the pin interrupts are
+// off, so the calling task may act as the ring's producer. Task context only.
+std::atomic<bool> s_detached{false};
 
 [[gnu::always_inline]] inline uint8_t read_ab() {
   const uint32_t in = REG_READ(GPIO_IN_REG);  // one read: a and b are coherent
@@ -70,20 +73,23 @@ void input_any_edge(gpio_num_t pin) {
 namespace detail {
 
 void hall_detach_pins() {
-  if (!s_ready.load()) return;
+  if (!s_ready.load() || s_detached.load()) return;
   ESP_ERROR_CHECK(gpio_intr_disable(pins::kHallA));
   ESP_ERROR_CHECK(gpio_intr_disable(pins::kHallB));
+  s_detached.store(true);
 }
 
 void hall_attach_pins() {
-  if (!s_ready.load()) return;
-  // Both pin interrupts are off here (since detach), so this task is the only
-  // producer for the moment and may push the resync sample itself.
+  // Only after a matching detach: then both pin interrupts are off, so this
+  // task is the only producer for the moment and may push the resync sample.
+  // A second attach (e.g. `rail on` while on) returns here and never races the ISR.
+  if (!s_ready.load() || !s_detached.load()) return;
   s_ring.push({isr_now_ms(), read_ab(), true});
   ESP_ERROR_CHECK(gpio_set_intr_type(pins::kHallA, GPIO_INTR_ANYEDGE));
   ESP_ERROR_CHECK(gpio_set_intr_type(pins::kHallB, GPIO_INTR_ANYEDGE));
   ESP_ERROR_CHECK(gpio_intr_enable(pins::kHallA));
   ESP_ERROR_CHECK(gpio_intr_enable(pins::kHallB));
+  s_detached.store(false);
 }
 
 }  // namespace detail

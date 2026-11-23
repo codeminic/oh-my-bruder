@@ -102,6 +102,9 @@ void rails_set(bool on) {
   if (on) {
     ESP_ERROR_CHECK(gpio_set_level(pins::kRailEn, 1));
     esp_rom_delay_us(kRailSettleUs);
+    // Hall pull-ups are on 3V3_SW: resync and re-enable only now that they are
+    // powered, so the rising rail cannot look like Gray-code steps.
+    detail::hall_attach_pins();
   } else {
     prepare_pins_for_rail_off();
     ESP_ERROR_CHECK(gpio_set_level(pins::kRailEn, 0));
@@ -124,7 +127,7 @@ void release_pin_holds() {
   for (gpio_num_t pin : kHeldLow) ESP_ERROR_CHECK(gpio_hold_dis(pin));
   detail::led_attach_pins();
   detail::audio_attach_pins();
-  detail::hall_attach_pins();
+  // The hall interrupts stay off here; rails_set(true) re-enables them.
 }
 
 uint32_t read_vbat_mv(float divider_ratio) {

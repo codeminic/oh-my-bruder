@@ -10,6 +10,8 @@ void led_attach_pins();   // recreates the strip on LED_DATA
 void audio_detach_pins(); // stops the I2S channel; the audio task waits
 void audio_attach_pins(); // reroutes the I2S pins and restarts the channel
 void hall_detach_pins();  // disables the hall pin interrupts (pull-ups lose power)
-void hall_attach_pins();  // resyncs the decoder to the pin levels, re-enables them
+// Resyncs the decoder to the pin levels and re-enables the interrupts. Called by
+// rails_set(true) after the settle delay; a no-op unless detached first.
+void hall_attach_pins();
 
 }  // namespace hw::detail
