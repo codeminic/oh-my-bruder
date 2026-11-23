@@ -7,6 +7,26 @@ status to PASS or FAIL.
 
 Wiring: `hardware/v0-wiring.md`.
 
+## Exit criteria (spec §5 v0)
+
+All six must pass before the v1 PCB work starts. Set each Pass/Fail field
+after the feeding entries are filled in (V12-5 does the roll-up).
+
+| # | Criterion | Pass condition | Fed by | Pass/Fail | Date |
+|---|---|---|---|---|---|
+| 1 | Touch through the shell, no false triggers | All three zones (roof, back-left, back-right) trigger reliably through the actual shell with the body closed; a 10-minute play session (push, lift, grip by the sides) gives 0 false taps | V10-1, V10-2, V10-3, V12-4 | PENDING-BENCH | |
+| 2 | Hall direction and speed | Correct over 20 forward and 20 backward pushes, `overflows=0`; magnet insert and bracket fit with no damage | V10-6, V10-7, V10-8, V10-9, V11-11 (fallback only) | PENDING-BENCH | |
+| 3 | Loudness | Horn and siren at `kMaxVolume` are ≤ 75 dB(A) at 50 cm (phone SPL app, A-weighted), and under the EN 71-1 hand-held toy limit recorded in V12-2 | V9-7, V9-8, V9-9, V11-8, V12-2 | PENDING-BENCH | |
+| 4 | Beacon through the original dome | Clearly visible indoors at the capped brightness (cap 25 %, any channel ≤ 63), not glaring at 30 cm; correct hue at 3.3 V | V9-2, V9-3, V9-5, V9-6, V12-3 | PENDING-BENCH | |
+| 5 | Deep-sleep current | ≤ 50 µA total with breakout LEDs and regulators removed or bypassed; answers the touch-wake gate (spec §4.3) | V11-2, V11-3, V11-9, V11-10 | PENDING-BENCH | |
+| 6 | State machine end to end | Spec §4.7 runs: wake, taps, engine, reverse beeper, idle fade, sleep, wake again; low-battery warn at 3300 mV and cut at 3000 mV | V11-1, V11-4, V11-5, V11-6, V11-7, V11-12 | PENDING-BENCH | |
+
+Spec §7 risks these retire: 1 (touch through ABS) by 1; 2 (touch-wake
+current) by 5; 3 (magnet insert in the hub) by 2; 4 (speaker loudness) by 3;
+5 (SK6812 at 3.3 V) by 4.
+
+---
+
 ## Setup (once per firmware build)
 
 ```sh
@@ -330,3 +350,106 @@ Added in Task 11 fix round 1.
 - Then: after a nudge wakes it, `stay` prints `stay=off` (RAM only).
 - Result:
 
+---
+
+## Task 12: toy fit, loudness, beacon, play session
+
+Cavity numbers go in `hardware/measurements.md`. Log every screw opened, hole
+added and electrode adhered in `hardware/restoration.md` as it happens.
+Photos: put them in `hardware/photos/` (or note where they are) and name the
+file in each Photo field.
+
+### V12-1 Cavity measurement — PENDING-BENCH
+- Do: measure each cavity in spec §4.9 with callipers and a ruler in frame:
+  truck cab interior, dome mounts (truck and crane), behind the engine block,
+  chassis underside between the axles (3×AA battery compartment), rear wheel
+  hub and axle surroundings, crane cab interior (v2).
+- How: fill the tables in `hardware/measurements.md`, one photo per cavity
+  minimum.
+- Pass: every table has all values filled and a photo reference.
+- Result:
+- Date:
+- Photo:
+
+### V12-2 Loudness at kMaxVolume — PENDING-BENCH
+- Setup: speaker fitted behind the engine block, truck closed, in a quiet
+  room. Phone SPL app set to A-weighting, mic 50 cm from the speaker, same
+  position for every run. Firmware built with the current `kMaxVolume`.
+- Do: `play horn` and `play siren` (`stay on` first), several runs each; read
+  the peak value.
+- Pass: ≤ 75 dB(A) at 50 cm for both.
+- Also: look up the current EN 71-1 limit for hand-held toys (check the
+  current edition and amendments, do not rely on memory) and record the
+  number, edition and source below. The 75 dB(A) target must sit under it.
+- If over: lower `kMaxVolume` (`logic/settings.hpp`), re-run the host tests
+  (`cmake --build firmware/host_tests/build && ctest --test-dir
+  firmware/host_tests/build`), reflash, re-measure, record the new value
+  (spec risk 4).
+- Result:
+  - horn dB(A) at 50 cm:
+  - siren dB(A) at 50 cm:
+  - SPL app / phone model:
+  - EN 71-1 hand-held toy limit (value, edition, source):
+  - kMaxVolume final:
+  - Host tests re-run after change (yes/no/n.a.):
+- Date:
+- Photo:
+
+### V12-3 Beacon through the original dome — PENDING-BENCH
+- Setup: ring fitted under the original dome, `led rotate`, indoor room
+  lighting, then lights dimmed.
+- Pass: clearly visible indoors in normal room light, not glaring at 30 cm
+  (look at it from 30 cm for 10 s, no afterimage or discomfort). Check
+  `led flash` too.
+- If wrong: adjust `kMaxBeaconBrightness` (cap 25 %, any channel ≤ 63), re-run
+  the host tests, reflash, re-check, record the new value.
+- Result:
+  - visibility (indoor, dimmed):
+  - glare at 30 cm:
+  - kMaxBeaconBrightness final:
+  - Host tests re-run after change (yes/no/n.a.):
+- Date:
+- Photo:
+
+### V12-4 10-minute play session — PENDING-BENCH
+- Setup: truck closed, `stay off`, final thresholds saved (V10-1).
+- Do, adult session (10 min): push, lift, carry and grip the truck by its
+  sides, roll it, set it down. Then, if appropriate, a supervised session with
+  the child.
+- Pass: 0 false taps, and all three zones respond when tapped on purpose.
+- Result (adult):
+  - false taps (count):
+  - deliberate taps that worked roof / back-left / back-right (n of n):
+  - notes (where gripped, what caused any false tap):
+- Result (child session, optional):
+  - false taps (count):
+  - deliberate taps that worked roof / back-left / back-right:
+  - notes:
+- Date:
+- Photo:
+
+### V12-5 Exit summary — PENDING-BENCH
+- Do: fill the Pass/Fail column in "Exit criteria" at the top from V9 to V12,
+  then fill the follow-up checklist below.
+- Pass: all six criteria PASS. Any FAIL: write what blocks v1 and the
+  proposed fix here.
+- Result:
+  - criteria passed (n of 6):
+  - blockers:
+- Date:
+
+---
+
+## Follow-ups for the v1 PCB plan
+
+Tick each when decided and write the answer next to it.
+
+- [ ] Pin map confirmed (GPIO table in the plan holds, or list changes):
+- [ ] LED supply choice (V9-5): 3V3_SW, or switched VBAT with a level shifter fitted? Answer:
+- [ ] Touch-wake choice (V11-2, V11-3, V11-4): `touch_wake_enabled` default (twake default is off until proven):
+- [ ] Final `kMaxVolume` (V12-2):
+- [ ] Final `kMaxBeaconBrightness` (V12-3):
+- [ ] T2/T3 crosstalk result (V10-3): separate zones OK, or merged back-wall zone (spec §4.3)?
+- [ ] Battery-sense high-side switch per R11 (V9-1b): confirmed, and any part change for v1:
+- [ ] Whether T2 and T4 (back-left, back-right) can scan in deep sleep, or only T1 (spec §4.3 and global constraints allow only T1 as a wake source):
+- [ ] Whether ext0 (ACCEL_INT) should move to ext1 to meet the sleep budget (V11-2, V11-3):
