@@ -14,7 +14,8 @@ struct MotionState {
 };
 
 // Turns decoder steps into direction/speed. A direction is accepted only after 2
-// consecutive steps of the same sign; rejected jitter steps change nothing.
+// consecutive steps of the same sign with no gap of 500 ms or more between them;
+// rejected steps change no accepted state (direction, speed, reversing, last_motion_ms).
 class MotionTracker {
  public:
   void on_step(int8_t step, uint32_t now_ms);
@@ -24,7 +25,10 @@ class MotionTracker {
   static constexpr size_t kRing = 16;
   int8_t run_sign_ = 0;
   uint32_t run_len_ = 0;
-  uint32_t run_start_ms_ = 0;  // first step of the current same-sign run
+  uint32_t run_start_ms_ = 0;  // first raw step of the current same-sign run
+  bool have_step_ = false;
+  uint32_t last_step_ms_ = 0;  // previous raw (non-zero) step
+  uint32_t accepted_start_ms_ = 0;  // start of the current accepted run (same sign, no stop gap)
   bool have_accepted_ = false;
   int8_t accepted_sign_ = 0;
   uint32_t last_accepted_ms_ = 0;
