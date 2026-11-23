@@ -18,13 +18,9 @@ DECLARE_PCM(sleepy);
 namespace sounds {
 namespace {
 
-// Alignment: EMBED_FILES generates assembly with no .balign directive (see
-// build/<name>.pcm.S; the object's .rodata.embedded section has alignment 2**0),
-// so alignment is NOT guaranteed by the toolchain. It holds by construction:
-// make_sounds.py makes every blob a multiple of 4 bytes and the blobs are packed
-// back to back, so each start symbol stays int16-aligned. Xtensa faults on a
-// misaligned 16-bit load, so verify at first use and abort loudly (not assert(),
-// which can be compiled out) if a future embed breaks this.
+// Alignment is guaranteed by sounds_data.S (.balign 4 before every blob, so the
+// int16 reads are safe on Xtensa). init() still verifies it once at startup and
+// aborts (not assert(), which can be compiled out) if the data is ever wrong.
 logic::Clip make(const uint8_t* start, const uint8_t* end) {
   if (reinterpret_cast<uintptr_t>(start) % alignof(int16_t) != 0 ||
       ((end - start) % sizeof(int16_t)) != 0) {
@@ -38,13 +34,24 @@ logic::Clip make(const uint8_t* start, const uint8_t* end) {
 
 }  // namespace
 
+namespace {
+logic::Clip g_table[7];
+}
+
+void init() {
+  g_table[0] = CLIP(horn);
+  g_table[1] = CLIP(engine_start);
+  g_table[2] = CLIP(engine_idle);
+  g_table[3] = CLIP(engine_drive);
+  g_table[4] = CLIP(siren);
+  g_table[5] = CLIP(beeper);
+  g_table[6] = CLIP(sleepy);
+}
+
 const logic::Clip& clip(logic::SoundId id) {
   using logic::SoundId;
-  static const logic::Clip table[] = {
-      CLIP(horn), CLIP(engine_start), CLIP(engine_idle), CLIP(engine_drive),
-      CLIP(siren), CLIP(beeper), CLIP(sleepy),
-  };
-  static_assert(sizeof(table) / sizeof(table[0]) == 7, "one clip per SoundId");
+  static const logic::Clip* const table = g_table;
+  static_assert(sizeof(g_table) / sizeof(g_table[0]) == 7, "one clip per SoundId");
   static_assert(static_cast<int>(SoundId::Horn) == 0 && static_cast<int>(SoundId::EngineStart) == 1 &&
                 static_cast<int>(SoundId::EngineIdle) == 2 && static_cast<int>(SoundId::EngineDrive) == 3 &&
                 static_cast<int>(SoundId::Siren) == 4 && static_cast<int>(SoundId::Beeper) == 5 &&

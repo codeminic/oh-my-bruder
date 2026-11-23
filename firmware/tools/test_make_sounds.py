@@ -86,3 +86,16 @@ def test_shipped_blobs_are_multiple_of_four_bytes():
     from pathlib import Path
     for p in (Path(__file__).parents[1] / "components/sounds/pcm").glob("*.pcm"):
         assert p.stat().st_size % 4 == 0, p
+
+
+def test_one_shot_edges_are_above_trim_threshold(tmp_path):
+    src, out = tmp_path / "s", tmp_path / "o"
+    src.mkdir()
+    t = np.arange(22050) / 44100
+    sig = np.concatenate([np.zeros(5000), 0.5 * np.cos(2 * np.pi * 440 * t), np.zeros(5000)])
+    write_all(src, horn=sig, siren=sig, beeper=sig, sleepy=sig)
+    make_sounds.main([str(src), str(out)])
+    floor = 32767 * 10 ** (-50 / 20)
+    for name in ("horn", "siren", "beeper", "sleepy"):
+        x = read_pcm(out / f"{name}.pcm").astype(int)
+        assert abs(x[0]) >= floor and abs(x[-1]) >= floor, name

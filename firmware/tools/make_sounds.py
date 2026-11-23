@@ -56,13 +56,16 @@ def convert(path):
         x = trim(x)
     x = resample(x, sr, TARGET_SR)
     x = normalise(x)
+    if not path.stem.startswith(NO_TRIM_PREFIXES):
+        x = trim(x)  # again on the final output, so the -50 dBFS edge holds after resampling
     pcm = np.round(x * 32767).astype("<i2")
-    # EMBED_FILES gives no alignment directive: the blobs are packed back to back,
-    # so every blob must be a multiple of 4 bytes for the next one to stay int16-aligned.
+    # sounds_data.S aligns every blob to 4 bytes; an even sample count keeps sizes
+    # a multiple of 4 (cheap belt and braces for int16 reads). Repeat the last
+    # sample rather than adding silence so the trimmed edge stays above -50 dBFS.
     if len(pcm) % 2:
         if path.stem.startswith(NO_TRIM_PREFIXES):
             raise SystemExit(f"{path.stem}: untrimmed clip has odd sample count {len(pcm)}")
-        pcm = np.append(pcm, np.int16(0))
+        pcm = np.append(pcm, pcm[-1])
     return pcm
 
 
