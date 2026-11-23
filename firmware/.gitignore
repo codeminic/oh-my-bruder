@@ -1,0 +1,5 @@
+build/
+host_tests/build/
+sdkconfig
+sdkconfig.old
+managed_components/
