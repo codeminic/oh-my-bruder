@@ -119,8 +119,8 @@ extern "C" void app_main(void) {
   hw::power_init();
   hw::release_pin_holds();
   hw::led_init();
+  s_mixer.set_volume(s_settings.volume);  // before audio_init: no render task yet, no lock needed
   hw::audio_init(s_mixer);
-  s_mixer.set_volume(s_settings.volume);
   hw::touch_init();
   hw::accel_init();  // always-on 3V3; logs and continues if absent
 
@@ -150,10 +150,10 @@ extern "C" void app_main(void) {
   uint32_t tick_n = 0;
   TickType_t last = xTaskGetTickCount();
   for (;;) {
-    const uint32_t now = hw::now_ms();
-
     // Carry-over 8: this tracker is the single owner of hall edges.
     if (hall_ready) hw::hall_poll(loop.tracker());
+    // Read after hall_poll so no drained edge is timestamped later than now.
+    const uint32_t now = hw::now_ms();
 
     logic::TickInputs in{};
     read_touch(in.touch_raw);

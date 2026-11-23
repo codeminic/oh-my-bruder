@@ -39,9 +39,11 @@ logic::WakeReason wake_reason();
 // audio_set_amp(false); rails_set(false) (prepare_pins_for_rail_off included);
 // RAIL_EN, VBAT_SENSE_EN low + held, HALL_A/B held as inputs; touch: TOUCH1
 // armed as the only deep-sleep wake channel with threshold benchmark *
-// touch_wake_ratio if touch_wake, otherwise touch scanning stopped;
-// accel_clear_int(); I2C SDA/SCL parked as held inputs (external pull-ups to
-// always-on 3V3); ext0 on GPIO5 level high; gpio_deep_sleep_hold_en();
+// touch_wake_ratio if touch_wake (TOUCH2/TOUCH4 deleted so they do not scan in
+// sleep), otherwise touch scanning stopped; accel_clear_int(); I2C SDA/SCL
+// parked as held inputs (external pull-ups to always-on 3V3); GPIO5 RTC
+// pull-down on (no floating ext0 if the accel is missing); ext0 on GPIO5 level
+// high; gpio_deep_sleep_hold_en();
 // esp_deep_sleep_start().
 [[noreturn]] void enter_deep_sleep(bool touch_wake, float touch_wake_ratio);
 
@@ -73,7 +75,9 @@ uint32_t touch_read_raw(logic::Zone z);
 // --- Accelerometer (accel_lis2dw12.cpp) ---
 // LIS2DW12 at 0x19 on i2c_master (GPIO8/9, 400 kHz): ODR 12.5 Hz low-power,
 // FS +-2 g, wake-up threshold 2 LSB (62.5 mg), INT1 = wake-up, latched.
-// ACCEL_INT (GPIO5) is configured as an input with no pull.
+// ACCEL_INT (GPIO5) is configured as an input with no pull while awake
+// (enter_deep_sleep adds an RTC pull-down). Waits up to ~200 ms for the first
+// sample (STATUS DRDY) and logs a warning on timeout or a stuck SOFT_RESET.
 void accel_init();
 logic::Vec3 accel_read();   // in g; (0, 0, 0) if the sensor does not answer
 void accel_clear_int();     // reads ALL_INT_SRC, which releases the latched INT1

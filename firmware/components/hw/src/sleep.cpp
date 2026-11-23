@@ -1,4 +1,5 @@
 #include "driver/gpio.h"
+#include "driver/rtc_io.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
 #include "hw/hw.hpp"
@@ -35,6 +36,11 @@ void enter_deep_sleep(bool touch_wake, float touch_wake_ratio) {
   // still-high ACCEL_INT wakes the chip at once. Then park the bus.
   accel_clear_int();
   detail::accel_park_bus_pins();
+  // INT1 is push-pull, but a missing or disconnected accelerometer would leave
+  // the ext0 pin floating and wake the chip at random. A weak RTC pull-down
+  // keeps it low; a driven INT1 overrides it.
+  ESP_ERROR_CHECK(rtc_gpio_pullup_dis(pins::kAccelInt));
+  ESP_ERROR_CHECK(rtc_gpio_pulldown_en(pins::kAccelInt));
   ESP_ERROR_CHECK(esp_sleep_enable_ext0_wakeup(pins::kAccelInt, 1));
 
   gpio_deep_sleep_hold_en();  // digital pads (GPIO39-42) keep their gpio_hold_en state

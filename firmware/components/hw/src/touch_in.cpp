@@ -114,6 +114,18 @@ void touch_prepare_sleep(bool wake, float ratio) {
   ESP_ERROR_CHECK(touch_sensor_stop_continuous_scanning(s_sens));
   ESP_ERROR_CHECK(touch_sensor_disable(s_sens));
   if (!thresh) return;  // touch off in deep sleep: no scanning, no wake source
+  // Deep sleep scans every channel still in the controller's scan mask. In IDF
+  // v5.5, deep_slp_allow_pd only sets the sleep channel number in the HAL, and
+  // the ext0 accel wake keeps RTC_PERIPH powered anyway, so TOUCH2/TOUCH4 would
+  // keep scanning and add to the sleep current (V11-2/V11-3). Delete them so
+  // only TOUCH1 is left in the mask. touch_init() is not re-run until the next
+  // boot, which a deep-sleep wake always is.
+  for (logic::Zone z : {logic::Zone::BackLeft, logic::Zone::BackRight}) {
+    touch_channel_handle_t& chan = s_chan[static_cast<size_t>(z)];
+    if (!chan) continue;
+    ESP_ERROR_CHECK(touch_sensor_del_channel(chan));
+    chan = nullptr;
+  }
   // RTC_PERIPH may power down; only TOUCH1 keeps scanning and can wake the chip.
   // The driver also calls esp_sleep_enable_touchpad_wakeup().
   // Same fields as TOUCH_SENSOR_DEFAULT_DSLP_PD_CONFIG (which trips

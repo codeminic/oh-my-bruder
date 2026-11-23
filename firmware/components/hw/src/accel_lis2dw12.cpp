@@ -29,6 +29,7 @@ constexpr uint8_t kRegCtrl2 = 0x21;       // CTRL2 (21h)
 constexpr uint8_t kRegCtrl3 = 0x22;       // CTRL3 (22h)
 constexpr uint8_t kRegCtrl4Int1 = 0x23;   // CTRL4_INT1_PAD_CTRL (23h)
 constexpr uint8_t kRegCtrl6 = 0x25;       // CTRL6 (25h)
+constexpr uint8_t kRegStatus = 0x27;      // STATUS (27h)
 constexpr uint8_t kRegOutXL = 0x28;       // OUT_X_L (28h) .. OUT_Z_H (2Dh)
 constexpr uint8_t kRegWakeUpThs = 0x34;   // WAKE_UP_THS (34h)
 constexpr uint8_t kRegWakeUpDur = 0x35;   // WAKE_UP_DUR (35h)
@@ -70,6 +71,9 @@ constexpr uint8_t kWakeUpThsLsb = 2;
 // STATIONARY = 0, SLEEP_DUR = 0.
 constexpr uint8_t kWakeUpDurValue = 0x00;
 
+// STATUS (27h): DRDY bit 0, set when a new X/Y/Z sample is available.
+constexpr uint8_t kStatusDrdy = 1u << 0;
+
 // CTRL7 (3Fh): INTERRUPTS_ENABLE bit 5.
 constexpr uint8_t kCtrl7InterruptsEnable = 1u << 5;
 
@@ -80,6 +84,11 @@ constexpr float kGPerLsb16 = 0.244e-3f / 4.0f;
 
 constexpr int kSoftResetPolls = 10;
 constexpr uint32_t kSoftResetPollUs = 1000;
+// First sample at 12.5 Hz arrives after one ODR period (80 ms) plus turn-on time.
+// Without it, the boot accel_read() returns zeros and logic has no gravity
+// reference until the first plausible tick sample.
+constexpr int kDrdyPolls = 40;
+constexpr uint32_t kDrdyPollUs = 5000;  // 40 x 5 ms = 200 ms
 
 i2c_master_bus_handle_t s_bus = nullptr;
 i2c_master_dev_handle_t s_dev = nullptr;
@@ -107,10 +116,15 @@ void configure_int_pin() {
 esp_err_t configure_sensor() {
   esp_err_t err = write_reg(kRegCtrl2, kCtrl2SoftReset);
   if (err != ESP_OK) return err;
-  for (int i = 0; i < kSoftResetPolls; ++i) {
+  bool reset_done = false;
+  for (int i = 0; i < kSoftResetPolls && !reset_done; ++i) {
     esp_rom_delay_us(kSoftResetPollUs);
     uint8_t ctrl2 = kCtrl2SoftReset;
-    if (read_regs(kRegCtrl2, &ctrl2, 1) == ESP_OK && !(ctrl2 & kCtrl2SoftReset)) break;
+    reset_done = read_regs(kRegCtrl2, &ctrl2, 1) == ESP_OK && !(ctrl2 & kCtrl2SoftReset);
+  }
+  if (!reset_done) {
+    ESP_LOGW(TAG, "SOFT_RESET did not clear within %d ms; configuring anyway",
+             kSoftResetPolls * static_cast<int>(kSoftResetPollUs / 1000));
   }
   struct RegValue {
     uint8_t reg;
@@ -131,6 +145,17 @@ esp_err_t configure_sensor() {
     if (err != ESP_OK) return err;
   }
   return ESP_OK;
+}
+
+// Polls STATUS.DRDY so the first accel_read() after init returns a real sample.
+void wait_first_sample() {
+  for (int i = 0; i < kDrdyPolls; ++i) {
+    esp_rom_delay_us(kDrdyPollUs);
+    uint8_t status = 0;
+    if (read_regs(kRegStatus, &status, 1) == ESP_OK && (status & kStatusDrdy)) return;
+  }
+  ESP_LOGW(TAG, "no sample (STATUS.DRDY) within %d ms",
+           kDrdyPolls * static_cast<int>(kDrdyPollUs / 1000));
 }
 
 }  // namespace
@@ -166,6 +191,7 @@ void accel_init() {
     ESP_LOGE(TAG, "configuration failed: %s", esp_err_to_name(cfg_err));
     return;
   }
+  wait_first_sample();
   accel_clear_int();
   ESP_LOGI(TAG, "LIS2DW12: 12.5 Hz LP, +-2 g, wake-up 2 LSB on INT1 (latched)");
 }
