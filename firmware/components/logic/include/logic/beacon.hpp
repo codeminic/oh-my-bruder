@@ -22,7 +22,9 @@ class BeaconRenderer {
   // Pulse lasts 1 s then reverts to Rotate; FadeOut lasts 2 s then Off.
   // FadeOut scales whatever the ring and interior show at that moment to 0
   // (the ring keeps rotating/flashing meanwhile). Setting FadeOut while one is
-  // already running, or changing the interior during one, has no effect.
+  // already running has no effect. Interior requests made during a fade are
+  // recorded and take effect if another set_mode cancels the fade; a fade that
+  // completes discards them (everything ends dark).
   void set_mode(BeaconMode m, uint32_t now_ms);
   void set_interior(bool on, uint32_t now_ms);  // 500 ms linear fade either way
   BeaconMode mode(uint32_t now_ms) const;
